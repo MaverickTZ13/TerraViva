@@ -1,0 +1,353 @@
+import {
+  calculateAgeExact,
+  daysBetween,
+  getTodayLima,
+  isValidIsoDate,
+} from './peru-dates';
+
+export type TaxStatus = 'RESIDENT' | 'FOREIGN_TOURIST';
+export type VoucherType = 'BOLETA' | 'FACTURA' | 'FACTURA_EXPORTACION';
+export type DocType = 'DNI' | 'CE' | 'PASSPORT';
+
+export interface GuestInput {
+  firstName: string;
+  lastName: string;
+  docType: DocType;
+  docNumber: string;
+  nationality: string;
+  birthDate: string;
+}
+
+export interface TaxEvaluationResult {
+  valid: boolean;
+  error?: string;
+  igvExempt: boolean;
+  taxExemptionStatus:
+    | 'NOT_APPLICABLE'
+    | 'PROVISIONAL_PENDING_TAM'
+    | 'EXCEEDED_60_DAYS';
+  daysInPeru: number | null;
+  voucherType: VoucherType;
+  warningMessage?: string;
+}
+
+export function validateDni(dni: string): boolean {
+  return /^\d{8}$/.test(dni.trim());
+}
+
+export function validateCe(ce: string): boolean {
+  return /^[A-Za-z0-9]{9,12}$/.test(ce.trim());
+}
+
+export function validatePassport(passport: string): boolean {
+  return /^[A-Za-z0-9-]{6,15}$/.test(passport.trim());
+}
+
+export function validateRuc(ruc: string): boolean {
+  return /^(10|20)\d{9}$/.test(ruc.trim());
+}
+
+export function validateDocumentByType(docType: string, docNumber: string): string | null {
+  const clean = (docNumber || '').trim();
+  if (!clean) return 'El número de documento es obligatorio.';
+  if (docType === 'DNI') {
+    if (!validateDni(clean)) {
+      return 'El DNI debe contener exactamente 8 dígitos numéricos.';
+    }
+    return null;
+  }
+  if (docType === 'CE') {
+    if (!validateCe(clean)) {
+      return 'El Carné de Extranjería debe tener entre 9 y 12 caracteres alfanuméricos.';
+    }
+    return null;
+  }
+  if (docType === 'PASSPORT') {
+    if (!validatePassport(clean)) {
+      return 'El número de Pasaporte debe tener entre 6 y 15 caracteres alfanuméricos.';
+    }
+    return null;
+  }
+  return 'Tipo de documento no válido.';
+}
+
+/**
+ * Valida estrictamente fechas de reserva en zona horaria America/Lima.
+ */
+export function validateStayDates(
+  checkIn: string,
+  checkOut: string,
+  todayLima: string = getTodayLima()
+): { valid: boolean; nights: number; error?: string } {
+  if (!isValidIsoDate(checkIn) || !isValidIsoDate(checkOut)) {
+    return { valid: false, nights: 0, error: 'Las fechas de Check-in y Check-out deben tener un formato válido (YYYY-MM-DD).' };
+  }
+  if (checkIn < todayLima) {
+    return {
+      valid: false,
+      nights: 0,
+      error: `La fecha de Check-in (${checkIn}) no puede ser anterior a hoy (${todayLima}, hora de Lima).`,
+    };
+  }
+  const nights = daysBetween(checkIn, checkOut);
+  if (nights <= 0) {
+    return {
+      valid: false,
+      nights: 0,
+      error: 'La fecha de Check-out debe ser posterior a la fecha de Check-in (mínimo 1 noche).',
+    };
+  }
+  if (nights > 90) {
+    return {
+      valid: false,
+      nights: 0,
+      error: 'La estadía máxima por reserva web es de 90 noches.',
+    };
+  }
+  return { valid: true, nights };
+}
+
+/**
+ * Validación estricta de mayoría de edad (+18) para el titular o cualquier acompañante (Ley N.° 30802 / ESNNA).
+ */
+export function validateAdultBirthDate(
+  birthDate: string,
+  personLabel: string,
+  todayLima: string = getTodayLima()
+): { valid: boolean; age: number; error?: string } {
+  if (!isValidIsoDate(birthDate)) {
+    return {
+      valid: false,
+      age: -1,
+      error: `La fecha de nacimiento de ${personLabel} es obligatoria y debe ser válida.`,
+    };
+  }
+  if (birthDate > todayLima) {
+    return {
+      valid: false,
+      age: -1,
+      error: `La fecha de nacimiento de ${personLabel} no puede ser una fecha futura.`,
+    };
+  }
+  const age = calculateAgeExact(birthDate, todayLima);
+  if (age < 18) {
+    return {
+      valid: false,
+      age,
+      error: `Reserva bloqueada por política Solo Adultos (+18) y normativa ESNNA (Ley N.° 30802): ${personLabel} tiene ${age} años. Todos los huéspedes deben tener 18 años cumplidos.`,
+    };
+  }
+  if (age > 120) {
+    return {
+      valid: false,
+      age,
+      error: `La fecha de nacimiento de ${personLabel} no es válida.`,
+    };
+  }
+  return { valid: true, age };
+}
+
+/**
+ * Evalúa la condición tributaria y migratoria según D.L. N.° 919 / SUNAT.
+ */
+export function evaluateTaxRegime(params: {
+  taxStatus: TaxStatus;
+  requestedVoucherType?: string;
+  ruc?: string;
+  businessName?: string;
+  fiscalAddress?: string;
+  nationality?: string;
+  docType?: string;
+  docNumber?: string;
+  notEnteredPeruYet?: boolean;
+  peruEntryDate?: string;
+  tamCode?: string;
+  checkIn: string;
+  checkOut: string;
+  todayLima?: string;
+}): TaxEvaluationResult {
+  const today = params.todayLima ?? getTodayLima();
+  const nights = daysBetween(params.checkIn, params.checkOut);
+
+  if (params.taxStatus === 'RESIDENT') {
+    const docType = params.docType ?? 'DNI';
+    if (docType !== 'DNI' && docType !== 'CE') {
+      return {
+        valid: false,
+        error: 'Para residentes en Perú debe seleccionar DNI o Carné de Extranjería (CE).',
+        igvExempt: false,
+        taxExemptionStatus: 'NOT_APPLICABLE',
+        daysInPeru: null,
+        voucherType: 'BOLETA',
+      };
+    }
+    const docErr = validateDocumentByType(docType, params.docNumber ?? '');
+    if (docErr) {
+      return {
+        valid: false,
+        error: docErr,
+        igvExempt: false,
+        taxExemptionStatus: 'NOT_APPLICABLE',
+        daysInPeru: null,
+        voucherType: 'BOLETA',
+      };
+    }
+
+    const voucher: VoucherType = params.requestedVoucherType === 'FACTURA' ? 'FACTURA' : 'BOLETA';
+    if (voucher === 'FACTURA') {
+      if (!validateRuc(params.ruc ?? '')) {
+        return {
+          valid: false,
+          error: 'Para emitir Factura, el RUC debe tener exactamente 11 dígitos numéricos y empezar con 10 o 20.',
+          igvExempt: false,
+          taxExemptionStatus: 'NOT_APPLICABLE',
+          daysInPeru: null,
+          voucherType: 'FACTURA',
+        };
+      }
+      if (!params.businessName?.trim() || params.businessName.trim().length < 3) {
+        return {
+          valid: false,
+          error: 'Para emitir Factura, la Razón Social es obligatoria.',
+          igvExempt: false,
+          taxExemptionStatus: 'NOT_APPLICABLE',
+          daysInPeru: null,
+          voucherType: 'FACTURA',
+        };
+      }
+      if (!params.fiscalAddress?.trim() || params.fiscalAddress.trim().length < 5) {
+        return {
+          valid: false,
+          error: 'Para emitir Factura, la Dirección Fiscal es obligatoria.',
+          igvExempt: false,
+          taxExemptionStatus: 'NOT_APPLICABLE',
+          daysInPeru: null,
+          voucherType: 'FACTURA',
+        };
+      }
+    }
+
+    return {
+      valid: true,
+      igvExempt: false,
+      taxExemptionStatus: 'NOT_APPLICABLE',
+      daysInPeru: null,
+      voucherType: voucher,
+    };
+  }
+
+  // FOREIGN_TOURIST (D.L. N.° 919)
+  const nat = (params.nationality ?? '').trim();
+  if (!nat || nat.toLowerCase() === 'perú' || nat.toLowerCase() === 'peru') {
+    return {
+      valid: false,
+      error: 'Para el régimen de Turista Extranjero No Domiciliado (D.L. N.° 919) debe indicar una nacionalidad extranjera (distinta a Perú).',
+      igvExempt: false,
+      taxExemptionStatus: 'NOT_APPLICABLE',
+      daysInPeru: null,
+      voucherType: 'BOLETA',
+    };
+  }
+
+  const passportErr = validateDocumentByType('PASSPORT', params.docNumber ?? '');
+  if (passportErr) {
+    return {
+      valid: false,
+      error: passportErr,
+      igvExempt: false,
+      taxExemptionStatus: 'NOT_APPLICABLE',
+      daysInPeru: null,
+      voucherType: 'BOLETA',
+    };
+  }
+
+  // Caso A: Aún no ingresa al Perú (reserva anticipada)
+  if (params.notEnteredPeruYet) {
+    if (nights <= 60) {
+      return {
+        valid: true,
+        igvExempt: true,
+        taxExemptionStatus: 'PROVISIONAL_PENDING_TAM',
+        daysInPeru: nights,
+        voucherType: 'FACTURA_EXPORTACION',
+        warningMessage: `Exoneración Provisional D.L. N.° 919 (${nights}/60 días de estadía). Deberá presentar Pasaporte físico y TAM al hacer Check-in en Recepción.`,
+      };
+    } else {
+      return {
+        valid: true,
+        igvExempt: false,
+        taxExemptionStatus: 'EXCEEDED_60_DAYS',
+        daysInPeru: nights,
+        voucherType: 'BOLETA',
+        warningMessage: `La estadía de ${nights} noches supera el límite de 60 días calendario establecido por SUNAT (D.L. N.° 919). Se aplica automáticamente el 18% de IGV.`,
+      };
+    }
+  }
+
+  // Caso B: Ya ingresó al Perú -> exige fecha de ingreso y código TAM
+  const entryDate = (params.peruEntryDate ?? '').trim();
+  const tamCode = (params.tamCode ?? '').trim();
+
+  if (!isValidIsoDate(entryDate)) {
+    return {
+      valid: false,
+      error: 'Debe ingresar la Fecha de ingreso al Perú (o marcar "Aún no ingreso al Perú").',
+      igvExempt: false,
+      taxExemptionStatus: 'NOT_APPLICABLE',
+      daysInPeru: null,
+      voucherType: 'BOLETA',
+    };
+  }
+  if (entryDate > params.checkIn) {
+    return {
+      valid: false,
+      error: 'La fecha de ingreso al Perú no puede ser posterior a la fecha de Check-in.',
+      igvExempt: false,
+      taxExemptionStatus: 'NOT_APPLICABLE',
+      daysInPeru: null,
+      voucherType: 'BOLETA',
+    };
+  }
+  if (entryDate > today) {
+    return {
+      valid: false,
+      error: 'Si aún no ha ingresado al Perú, marque la casilla "Aún no ingreso al Perú (reserva anticipada)".',
+      igvExempt: false,
+      taxExemptionStatus: 'NOT_APPLICABLE',
+      daysInPeru: null,
+      voucherType: 'BOLETA',
+    };
+  }
+  if (!tamCode || tamCode.length < 4) {
+    return {
+      valid: false,
+      error: 'Debe ingresar un Código TAM válido (mínimo 4 caracteres) si ya se encuentra en el Perú.',
+      igvExempt: false,
+      taxExemptionStatus: 'NOT_APPLICABLE',
+      daysInPeru: null,
+      voucherType: 'BOLETA',
+    };
+  }
+
+  // Días calendario exactos entre fecha de ingreso al Perú y Check-out en America/Lima
+  const permanenceDays = daysBetween(entryDate, params.checkOut);
+  if (permanenceDays <= 60) {
+    return {
+      valid: true,
+      igvExempt: true,
+      taxExemptionStatus: 'PROVISIONAL_PENDING_TAM',
+      daysInPeru: permanenceDays,
+      voucherType: 'FACTURA_EXPORTACION',
+      warningMessage: `Exoneración Provisional D.L. N.° 919 aplicada (${permanenceDays}/60 días calendario de permanencia). Sujeto a validación física de Pasaporte + TAM en Recepción.`,
+    };
+  }
+
+  return {
+    valid: true,
+    igvExempt: false,
+    taxExemptionStatus: 'EXCEEDED_60_DAYS',
+    daysInPeru: permanenceDays,
+    voucherType: 'BOLETA',
+    warningMessage: `Permanencia estimada de ${permanenceDays} días calendario: supera los 60 días permitidos por SUNAT (D.L. N.° 919). Se aplica automáticamente 18% de IGV.`,
+  };
+}

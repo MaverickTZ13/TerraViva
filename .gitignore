@@ -1,0 +1,30 @@
+# Dependencies
+/node_modules/
+
+# Next.js
+/.next/
+/out/
+
+# Cloudflare / vinext / Prisma generated
+/dist/
+.vinext/
+.cloudflare/
+.wrangler/
+/src/generated/
+
+# Environment & Secrets
+.env
+.env*.local
+.dev.vars
+
+# Local SQLite database (Cloudflare uses D1)
+prisma/dev.db
+prisma/dev.db-journal
+prisma/*.db
+prisma/*.db-*
+
+# Logs & OS & TypeScript build cache
+*.log
+*.tsbuildinfo
+.DS_Store
+Thumbs.db

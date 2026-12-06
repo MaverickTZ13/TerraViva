@@ -1,0 +1,170 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+generator cfClient {
+  provider   = "prisma-client"
+  output     = "../src/generated/prisma-cf"
+  runtime    = "cloudflare"
+  engineType = "client"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Location {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  city        String
+  address     String
+  phone       String
+  description String
+  imageUrl    String
+  rooms       Room[]
+  createdAt   DateTime @default(now())
+}
+
+model Room {
+  id           String        @id @default(cuid())
+  locationId   String
+  location     Location      @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  roomNumber   String
+  name         String
+  category     String // SIMPLE | DOBLE | MATRIMONIAL | SUITE
+  description  String
+  maxCapacity  Int
+  basePricePen Float
+  amenities    String // JSON string array
+  imageUrl     String
+  status       String        @default("AVAILABLE") // AVAILABLE | RESERVED | OCCUPIED | CLEANING
+  reservations Reservation[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@unique([locationId, roomNumber])
+}
+
+model Reservation {
+  id           String   @id @default(cuid())
+  code         String   @unique
+  roomId       String
+  room         Room     @relation(fields: [roomId], references: [id])
+  checkIn      String // YYYY-MM-DD (America/Lima)
+  checkOut     String // YYYY-MM-DD (America/Lima)
+  nights       Int
+  adultsCount  Int
+  status       String   @default("CONFIRMED") // CONFIRMED | CHECKED_IN | CHECKED_OUT | CANCELLED
+
+  // Datos del titular
+  holderFirstName   String
+  holderLastName    String
+  holderEmail       String
+  holderPhone       String
+  holderDocType     String // DNI | CE | PASSPORT
+  holderDocNumber   String
+  holderNationality String
+  holderBirthDate   String // YYYY-MM-DD
+
+  // Regimen migratorio y tributario (D.L. 919 / SUNAT)
+  taxStatus          String  // RESIDENT | FOREIGN_TOURIST
+  notEnteredPeruYet  Boolean @default(false)
+  peruEntryDate      String? // YYYY-MM-DD
+  tamCode            String?
+  daysInPeru         Int?
+  igvExempt          Boolean @default(false)
+  taxExemptionStatus String  @default("NOT_APPLICABLE") // NOT_APPLICABLE | PROVISIONAL_PENDING_TAM | VERIFIED_EXEMPT | EXCEEDED_60_DAYS | RELIQUIDATED_IGV18
+  voucherType        String  // BOLETA | FACTURA | FACTURA_EXPORTACION
+  ruc                String?
+  businessName       String?
+  fiscalAddress      String?
+
+  // Add-ons (siempre 18% IGV) y cupon
+  addonAirportTransfer Boolean @default(false)
+  addonLateCheckout    Boolean @default(false)
+  promoCode            String?
+  discountRate         Float   @default(0)
+
+  // Montos en PEN redondeados exactamente a 2 decimales
+  pricePerNightPen   Float
+  lodgingGrossPen    Float
+  discountAmountPen  Float
+  lodgingSubtotalPen Float
+  lodgingIgvPen      Float
+  addonsSubtotalPen  Float
+  addonsIgvPen       Float
+  totalSubtotalPen   Float
+  totalIgvPen        Float
+  totalAmountPen     Float
+  amountPaidPen      Float
+  pendingBalancePen  Float   @default(0)
+  exchangeRateUsed   Float   @default(3.75)
+  selectedCurrency   String  @default("PEN") // PEN | USD
+
+  // Pago simulado
+  paymentMethod    String // CARD | YAPE_PLIN
+  paymentReference String
+
+  // Cumplimiento legal y verificacion en recepcion
+  acceptedTermsAndPrivacy Boolean   @default(true)
+  idVerifiedAllAdults     Boolean   @default(false)
+  idVerifiedAt            DateTime?
+  tamVerified             Boolean   @default(false)
+  tamVerifiedAt           DateTime?
+  reliquidatedAt          DateTime?
+  reliquidationNote       String?
+  checkedInAt             DateTime?
+  checkedOutAt            DateTime?
+  cancelledAt             DateTime?
+
+  guests    Guest[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Guest {
+  id            String      @id @default(cuid())
+  reservationId String
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  isHolder      Boolean     @default(false)
+  firstName     String
+  lastName      String
+  docType       String // DNI | CE | PASSPORT
+  docNumber     String
+  nationality   String
+  birthDate     String // YYYY-MM-DD
+  createdAt     DateTime    @default(now())
+}
+
+model Complaint {
+  id              String   @id @default(cuid())
+  code            String   @unique // LR-2026-0001
+  type            String   // RECLAMO | QUEJA
+  locationName    String
+  reservationCode String?
+  fullName        String
+  docType         String
+  docNumber       String
+  email           String
+  phone           String
+  address         String
+  detail          String
+  request         String
+  status          String   @default("PENDIENTE") // PENDIENTE | EN_PROCESO | ATENDIDO
+  responseNote    String?
+  filedDate       String   // YYYY-MM-DD (America/Lima)
+  deadlineDate    String   // YYYY-MM-DD (+15 dias habiles)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model StaffUser {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  role         String   @default("RECEPCION")
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
