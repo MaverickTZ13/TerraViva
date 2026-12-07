@@ -38,8 +38,10 @@ import {
 } from '@/lib/peru-dates';
 import {
   evaluateTaxRegime,
+  SUNAT_BOLETA_ID_THRESHOLD_PEN,
   validateAdultBirthDate,
   validateDocumentByType,
+  type BoletaMode,
   type DocType,
   type TaxStatus,
 } from '@/lib/validators';
@@ -126,6 +128,7 @@ function CheckoutContent() {
   // Régimen tributario / migratorio
   const [taxStatus, setTaxStatus] = useState<TaxStatus>('RESIDENT');
   const [voucherType, setVoucherType] = useState<'BOLETA' | 'FACTURA'>('BOLETA');
+  const [boletaMode, setBoletaMode] = useState<BoletaMode>('CON_DOCUMENTO');
   const [ruc, setRuc] = useState('');
   const [businessName, setBusinessName] = useState('');
   const [fiscalAddress, setFiscalAddress] = useState('');
@@ -352,6 +355,23 @@ function CheckoutContent() {
       promoCode: appliedPromo?.code ?? null,
     });
   }, [room, nights, liveTaxEval.igvExempt, addonAirportTransfer, addonLateCheckout, appliedPromo]);
+
+  // Regla SUNAT (R.S. N.° 007-99/SUNAT): Boleta > S/ 700.00 exige obligatoriamente documento de identidad
+  const exceedsSunat700 = pricing.totalAmountPen > SUNAT_BOLETA_ID_THRESHOLD_PEN;
+  const effectiveBoletaMode: BoletaMode =
+    taxStatus === 'RESIDENT' && voucherType === 'BOLETA' && !exceedsSunat700
+      ? boletaMode
+      : 'CON_DOCUMENTO';
+  const holderDocOptional =
+    taxStatus === 'RESIDENT' &&
+    voucherType === 'BOLETA' &&
+    effectiveBoletaMode === 'SIMPLE';
+
+  useEffect(() => {
+    if (exceedsSunat700 && boletaMode === 'SIMPLE') {
+      setBoletaMode('CON_DOCUMENTO');
+    }
+  }, [exceedsSunat700, boletaMode]);
 
   // Validación en vivo de edad del titular
   const holderAgeCheck = useMemo(() => {
@@ -641,6 +661,8 @@ function CheckoutContent() {
     const taxCheck = evaluateTaxRegime({
       taxStatus,
       requestedVoucherType: voucherType,
+      requestedBoletaMode: effectiveBoletaMode,
+      totalAmountPen: pricing.totalAmountPen,
       ruc,
       businessName,
       fiscalAddress,
@@ -680,6 +702,7 @@ function CheckoutContent() {
           companions,
           taxStatus,
           voucherType,
+          boletaMode: effectiveBoletaMode,
           ruc,
           businessName,
           fiscalAddress,
@@ -897,6 +920,85 @@ function CheckoutContent() {
                     </label>
                   </div>
                 </div>
+
+                {voucherType === 'BOLETA' && (
+                  <div className="space-y-2.5 border-t border-sand-200 pt-3">
+                    <label className="text-xs font-bold uppercase tracking-wider text-charcoal-700">
+                      Modalidad de Boleta de Venta (Regla SUNAT S/ 700.00)
+                    </label>
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <button
+                        type="button"
+                        disabled={exceedsSunat700}
+                        onClick={() => setBoletaMode('SIMPLE')}
+                        className={`rounded-xl border-2 p-3 text-left transition-all ${
+                          effectiveBoletaMode === 'SIMPLE'
+                            ? 'border-olive-600 bg-olive-50/70'
+                            : exceedsSunat700
+                              ? 'cursor-not-allowed border-sand-200 bg-sand-100/80 opacity-65'
+                              : 'border-sand-200 bg-white hover:border-sand-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-charcoal-900">
+                            Boleta Simple (Clientes Varios)
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              exceedsSunat700
+                                ? 'bg-red-100 text-red-700'
+                                : 'bg-olive-100 text-olive-800'
+                            }`}
+                          >
+                            {exceedsSunat700 ? 'Bloqueada > S/ 700' : 'Disponible ≤ S/ 700'}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] text-charcoal-700">
+                          Sin documento en el comprobante. Solo permitida cuando el total no excede S/ 700.00.
+                        </p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setBoletaMode('CON_DOCUMENTO')}
+                        className={`rounded-xl border-2 p-3 text-left transition-all ${
+                          effectiveBoletaMode === 'CON_DOCUMENTO'
+                            ? 'border-terracotta-600 bg-terracotta-50/60'
+                            : 'border-sand-200 bg-white hover:border-sand-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-charcoal-900">
+                            Boleta con DNI / CE / Pasaporte
+                          </span>
+                          {exceedsSunat700 && (
+                            <span className="rounded-full bg-terracotta-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                              Obligatoria
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-[11px] text-charcoal-700">
+                          Identifica al titular en el comprobante. Obligatoria cuando el total supera S/ 700.00.
+                        </p>
+                      </button>
+                    </div>
+
+                    {exceedsSunat700 ? (
+                      <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                        <span>
+                          <strong>Regla SUNAT (R.S. N.° 007-99/SUNAT):</strong> Tu total actual (
+                          <strong>{formatPen(pricing.totalAmountPen)}</strong>) supera los{' '}
+                          <strong>S/ 700.00</strong>, por lo que es obligatorio consignar DNI, Carné de Extranjería o Pasaporte en la Boleta de Venta.
+                        </span>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-olive-800">
+                        Total actual ({formatPen(pricing.totalAmountPen)}) ≤ S/ 700.00: puedes elegir Boleta Simple o Boleta con Documento.
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 {voucherType === 'FACTURA' && (
                   <div className="space-y-2.5">
@@ -1155,7 +1257,11 @@ function CheckoutContent() {
                   {taxStatus === 'FOREIGN_TOURIST' || holderDocType === 'PASSPORT'
                     ? 'Pasaporte'
                     : holderDocType}{' '}
-                  *
+                  {holderDocOptional ? (
+                    <span className="font-normal text-olive-700">(opcional — Boleta Simple ≤ S/ 700)</span>
+                  ) : (
+                    '*'
+                  )}
                 </label>
                 <div className="flex gap-1.5">
                   <input
@@ -1166,10 +1272,12 @@ function CheckoutContent() {
                       taxStatus === 'FOREIGN_TOURIST' || holderDocType === 'PASSPORT'
                         ? 'Ej. PE9081234 / ES8923410A'
                         : holderDocType === 'DNI'
-                          ? '8 dígitos reales o demo'
+                          ? holderDocOptional
+                            ? 'Opcional en Boleta Simple (≤ S/ 700)'
+                            : '8 dígitos reales o demo'
                           : 'Ej. 001234567'
                     }
-                    required
+                    required={!holderDocOptional}
                     className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm font-mono focus:border-terracotta-500 focus:outline-none"
                   />
                   {taxStatus === 'RESIDENT' && holderDocType === 'DNI' && (

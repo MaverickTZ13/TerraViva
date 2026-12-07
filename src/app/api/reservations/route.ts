@@ -190,8 +190,10 @@ export async function POST(request: NextRequest) {
 
     // 7B. Validar que no existan documentos duplicados entre titular y acompañantes
     const seenDocs = new Set<string>();
-    const holderDocKey = `${(body.taxStatus === 'FOREIGN_TOURIST' ? 'PASSPORT' : holderDocType)}:${holderDocNumber.toUpperCase()}`;
-    seenDocs.add(holderDocKey);
+    const effectiveHolderType = body.taxStatus === 'FOREIGN_TOURIST' ? 'PASSPORT' : holderDocType;
+    if (holderDocNumber) {
+      seenDocs.add(`${effectiveHolderType}:${holderDocNumber.toUpperCase()}`);
+    }
     for (let i = 0; i < validatedCompanions.length; i++) {
       const c = validatedCompanions[i];
       const key = `${c.docType}:${c.docNumber.toUpperCase()}`;
@@ -206,7 +208,19 @@ export async function POST(request: NextRequest) {
       seenDocs.add(key);
     }
 
-    // 8. Evaluación migratoria y tributaria (D.L. N.° 919 / SUNAT)
+    // 8. Precalcular importe gravado en servidor para aplicar estrictamente el umbral SUNAT de S/ 700.00
+    const addonAirportTransfer = Boolean(body.addonAirportTransfer);
+    const addonLateCheckout = Boolean(body.addonLateCheckout);
+    const residentPricingPreview = calculateReservationPricing({
+      pricePerNightPen: room.basePricePen,
+      nights: dateVal.nights,
+      igvExempt: false,
+      addonAirportTransfer,
+      addonLateCheckout,
+      promoCode: typeof body.promoCode === 'string' ? body.promoCode : null,
+    });
+
+    // Evaluación migratoria y tributaria (D.L. N.° 919 / SUNAT — incluye regla S/ 700.00 en Boleta)
     const taxStatus: TaxStatus =
       body.taxStatus === 'FOREIGN_TOURIST' ? 'FOREIGN_TOURIST' : 'RESIDENT';
     const effectiveDocType: DocType =
@@ -215,6 +229,8 @@ export async function POST(request: NextRequest) {
     const taxEval = evaluateTaxRegime({
       taxStatus,
       requestedVoucherType: body.voucherType,
+      requestedBoletaMode: body.boletaMode,
+      totalAmountPen: residentPricingPreview.totalAmountPen,
       ruc: body.ruc,
       businessName: body.businessName,
       fiscalAddress: body.fiscalAddress,
@@ -302,8 +318,6 @@ export async function POST(request: NextRequest) {
     }
 
     // 11. Recalcular precios e impuestos EXCLUSIVAMENTE desde el servidor (nunca confiar en el cliente)
-    const addonAirportTransfer = Boolean(body.addonAirportTransfer);
-    const addonLateCheckout = Boolean(body.addonLateCheckout);
     const pricing = calculateReservationPricing({
       pricePerNightPen: room.basePricePen,
       nights: dateVal.nights,
@@ -315,6 +329,12 @@ export async function POST(request: NextRequest) {
 
     const code = await generateReservationCode();
     const voucherNumber = await generateNextVoucherNumber(taxEval.voucherType);
+    const boletaMode =
+      taxEval.voucherType === 'BOLETA'
+        ? taxEval.boletaMode ?? 'CON_DOCUMENTO'
+        : 'CON_DOCUMENTO';
+    const storedHolderDocNumber =
+      boletaMode === 'SIMPLE' && !holderDocNumber ? '' : holderDocNumber;
     const selectedCurrency = body.selectedCurrency === 'USD' ? 'USD' : 'PEN';
 
     // 12. Persistir reserva y todos los huéspedes en BD
@@ -332,7 +352,7 @@ export async function POST(request: NextRequest) {
         holderEmail,
         holderPhone,
         holderDocType: effectiveDocType,
-        holderDocNumber,
+        holderDocNumber: storedHolderDocNumber,
         holderNationality:
           taxStatus === 'RESIDENT' ? holderNationality || 'Perú' : holderNationality,
         holderBirthDate,
@@ -351,6 +371,7 @@ export async function POST(request: NextRequest) {
         taxExemptionStatus: taxEval.taxExemptionStatus,
         voucherType: taxEval.voucherType,
         voucherNumber,
+        boletaMode,
         ruc: taxEval.voucherType === 'FACTURA' ? String(body.ruc || '').trim() : null,
         businessName:
           taxEval.voucherType === 'FACTURA' ? String(body.businessName || '').trim() : null,
@@ -386,7 +407,7 @@ export async function POST(request: NextRequest) {
               firstName: holderFirstName,
               lastName: holderLastName,
               docType: effectiveDocType,
-              docNumber: holderDocNumber,
+              docNumber: storedHolderDocNumber || 'PENDIENTE_CHECKIN',
               nationality:
                 taxStatus === 'RESIDENT' ? holderNationality || 'Perú' : holderNationality,
               birthDate: holderBirthDate,

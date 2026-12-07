@@ -31,6 +31,7 @@ export interface ReservationVoucherData {
   taxExemptionStatus: string;
   voucherType: string;
   voucherNumber?: string | null;
+  boletaMode?: string | null;
   ruc: string | null;
   businessName: string | null;
   fiscalAddress: string | null;
@@ -106,6 +107,8 @@ export function getLegalVoucherTitle(voucherType: string): {
 
 export function VoucherView({ reservation }: { reservation: ReservationVoucherData }) {
   const legal = getLegalVoucherTitle(reservation.voucherType);
+  const isBoletaSimple =
+    reservation.voucherType === 'BOLETA' && reservation.boletaMode === 'SIMPLE';
 
   const statusBadge: Record<string, { label: string; cls: string }> = {
     CONFIRMED: { label: 'CONFIRMADA', cls: 'bg-olive-50 text-olive-700 ring-olive-600/30' },
@@ -140,9 +143,13 @@ export function VoucherView({ reservation }: { reservation: ReservationVoucherDa
 
           <div className="rounded-xl border-2 border-charcoal-900/80 bg-white px-4 py-3 text-left md:max-w-sm md:text-right">
             <p className="text-xs font-extrabold uppercase tracking-wide text-charcoal-900">
-              {legal.title}
+              {isBoletaSimple ? 'BOLETA DE VENTA ELECTRÓNICA (SIMPLE)' : legal.title}
             </p>
-            <p className="mt-0.5 text-[11px] text-charcoal-700">{legal.subtitle}</p>
+            <p className="mt-0.5 text-[11px] text-charcoal-700">
+              {isBoletaSimple
+                ? 'Clientes Varios — Monto ≤ S/ 700.00 (R.S. N.° 007-99/SUNAT) • IGV 18%'
+                : legal.subtitle}
+            </p>
             <p className="mt-2 font-mono text-base font-extrabold text-terracotta-600">
               {reservation.voucherNumber || `${legal.series}-00000001`}
             </p>
@@ -193,12 +200,35 @@ export function VoucherView({ reservation }: { reservation: ReservationVoucherDa
             <h3 className="text-xs font-bold uppercase tracking-wider text-charcoal-700">
               Datos del Titular / Adquirente
             </h3>
-            <p className="font-semibold text-charcoal-900">
-              {reservation.holderFirstName} {reservation.holderLastName}
-            </p>
-            <p className="text-xs text-charcoal-700">
-              Documento: <strong>{reservation.holderDocType} {reservation.holderDocNumber}</strong> • Nacionalidad: {reservation.holderNationality}
-            </p>
+            {isBoletaSimple ? (
+              <>
+                <p className="font-semibold text-charcoal-900">
+                  CLIENTES VARIOS{' '}
+                  <span className="ml-1 rounded bg-olive-100 px-1.5 py-0.5 text-[10px] font-bold text-olive-800">
+                    Boleta Simple ≤ S/ 700
+                  </span>
+                </p>
+                <p className="text-xs text-charcoal-700">
+                  Huésped titular de la reserva:{' '}
+                  <strong>
+                    {reservation.holderFirstName} {reservation.holderLastName}
+                  </strong>{' '}
+                  ({reservation.holderNationality})
+                </p>
+                <p className="text-xs text-charcoal-700">
+                  Documento en comprobante: <strong>No consignado (Boleta Simple)</strong> — Verificación física +18 en Recepción
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="font-semibold text-charcoal-900">
+                  {reservation.holderFirstName} {reservation.holderLastName}
+                </p>
+                <p className="text-xs text-charcoal-700">
+                  Documento: <strong>{reservation.holderDocType} {reservation.holderDocNumber}</strong> • Nacionalidad: {reservation.holderNationality}
+                </p>
+              </>
+            )}
             <p className="text-xs text-charcoal-700">
               Fecha de Nacimiento: {formatDatePE(reservation.holderBirthDate)} (Adulto +18)
             </p>

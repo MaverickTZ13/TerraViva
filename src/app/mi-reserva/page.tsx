@@ -29,6 +29,9 @@ function MyReservationContent() {
   const [showModify, setShowModify] = useState(false);
   const [newCheckIn, setNewCheckIn] = useState('');
   const [newCheckOut, setNewCheckOut] = useState('');
+  const [needsDocForModify, setNeedsDocForModify] = useState(false);
+  const [modifyDocType, setModifyDocType] = useState<'DNI' | 'CE' | 'PASSPORT'>('DNI');
+  const [modifyDocNumber, setModifyDocNumber] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<{
     type: 'ok' | 'err';
@@ -95,14 +98,22 @@ function MyReservationContent() {
           lastName: lastName || reservation.holderLastName,
           checkIn: newCheckIn,
           checkOut: newCheckOut,
+          ...(needsDocForModify && modifyDocNumber.trim()
+            ? { docType: modifyDocType, docNumber: modifyDocNumber.trim() }
+            : {}),
         }),
       });
       const data = await res.json();
       if (!res.ok) {
+        if (data.requiresDocument) {
+          setNeedsDocForModify(true);
+        }
         setActionFeedback({ type: 'err', text: data.error || 'No se pudo modificar las fechas.' });
       } else {
         setReservation(data.reservation);
         setShowModify(false);
+        setNeedsDocForModify(false);
+        setModifyDocNumber('');
         setActionFeedback({
           type: 'ok',
           text: data.taxWarning
@@ -348,6 +359,40 @@ function MyReservationContent() {
                     {actionLoading ? 'Validando...' : 'Guardar Nuevas Fechas'}
                   </button>
                 </div>
+
+                {needsDocForModify && (
+                  <div className="mt-3 grid gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-charcoal-800">
+                        Tipo de documento (Obligatorio SUNAT &gt; S/ 700) *
+                      </label>
+                      <select
+                        value={modifyDocType}
+                        onChange={(e) =>
+                          setModifyDocType(e.target.value as 'DNI' | 'CE' | 'PASSPORT')
+                        }
+                        className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm"
+                      >
+                        <option value="DNI">DNI (8 dígitos)</option>
+                        <option value="CE">Carné de Extranjería (CE)</option>
+                        <option value="PASSPORT">Pasaporte</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-charcoal-800">
+                        Número de documento *
+                      </label>
+                      <input
+                        type="text"
+                        value={modifyDocNumber}
+                        onChange={(e) => setModifyDocNumber(e.target.value)}
+                        placeholder="Ej. 45821930"
+                        required
+                        className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm font-mono"
+                      />
+                    </div>
+                  </div>
+                )}
               </form>
             )}
 

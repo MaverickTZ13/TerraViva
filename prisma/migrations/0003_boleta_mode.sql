@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "Reservation" ADD COLUMN "boletaMode" TEXT NOT NULL DEFAULT 'CON_DOCUMENTO';

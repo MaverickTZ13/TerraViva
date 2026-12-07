@@ -56,6 +56,7 @@ CREATE TABLE "Reservation" (
     "taxExemptionStatus" TEXT NOT NULL DEFAULT 'NOT_APPLICABLE',
     "voucherType" TEXT NOT NULL,
     "voucherNumber" TEXT,
+    "boletaMode" TEXT NOT NULL DEFAULT 'CON_DOCUMENTO',
     "ruc" TEXT,
     "businessName" TEXT,
     "fiscalAddress" TEXT,

@@ -7,7 +7,15 @@ import {
 
 export type TaxStatus = 'RESIDENT' | 'FOREIGN_TOURIST';
 export type VoucherType = 'BOLETA' | 'FACTURA' | 'FACTURA_EXPORTACION';
+export type BoletaMode = 'SIMPLE' | 'CON_DOCUMENTO';
 export type DocType = 'DNI' | 'CE' | 'PASSPORT';
+
+/**
+ * Monto umbral SUNAT (R.S. N.° 007-99/SUNAT Art. 8° num. 3.10):
+ * - Boleta <= S/ 700.00: puede ser Simple (Clientes Varios) o con DNI/CE/Pasaporte.
+ * - Boleta > S/ 700.00: OBLIGATORIO identificar al adquirente con documento de identidad.
+ */
+export const SUNAT_BOLETA_ID_THRESHOLD_PEN = 700;
 
 export interface GuestInput {
   firstName: string;
@@ -28,6 +36,7 @@ export interface TaxEvaluationResult {
     | 'EXCEEDED_60_DAYS';
   daysInPeru: number | null;
   voucherType: VoucherType;
+  boletaMode?: BoletaMode;
   warningMessage?: string;
 }
 
@@ -153,6 +162,8 @@ export function validateAdultBirthDate(
 export function evaluateTaxRegime(params: {
   taxStatus: TaxStatus;
   requestedVoucherType?: string;
+  requestedBoletaMode?: string;
+  totalAmountPen?: number;
   ruc?: string;
   businessName?: string;
   fiscalAddress?: string;
@@ -170,6 +181,7 @@ export function evaluateTaxRegime(params: {
   const nights = daysBetween(params.checkIn, params.checkOut);
 
   if (params.taxStatus === 'RESIDENT') {
+    const voucher: VoucherType = params.requestedVoucherType === 'FACTURA' ? 'FACTURA' : 'BOLETA';
     const docType = params.docType ?? 'DNI';
     if (docType !== 'DNI' && docType !== 'CE' && docType !== 'PASSPORT') {
       return {
@@ -178,10 +190,83 @@ export function evaluateTaxRegime(params: {
         igvExempt: false,
         taxExemptionStatus: 'NOT_APPLICABLE',
         daysInPeru: null,
-        voucherType: 'BOLETA',
+        voucherType: voucher,
+        boletaMode: 'CON_DOCUMENTO',
       };
     }
-    const docErr = validateDocumentByType(docType, params.docNumber ?? '');
+
+    const totalPen = typeof params.totalAmountPen === 'number' ? params.totalAmountPen : 0;
+    const isSimpleRequested = voucher === 'BOLETA' && params.requestedBoletaMode === 'SIMPLE';
+    const cleanDoc = (params.docNumber ?? '').trim();
+
+    if (voucher === 'BOLETA') {
+      if (isSimpleRequested && totalPen > SUNAT_BOLETA_ID_THRESHOLD_PEN) {
+        return {
+          valid: false,
+          error: `El monto total (S/ ${totalPen.toFixed(2)}) supera los S/ ${SUNAT_BOLETA_ID_THRESHOLD_PEN.toFixed(2)}. Conforme a SUNAT (R.S. N.° 007-99/SUNAT), es obligatorio emitir la Boleta de Venta con DNI, Carné de Extranjería o Pasaporte.`,
+          igvExempt: false,
+          taxExemptionStatus: 'NOT_APPLICABLE',
+          daysInPeru: null,
+          voucherType: 'BOLETA',
+          boletaMode: 'CON_DOCUMENTO',
+        };
+      }
+
+      if (isSimpleRequested) {
+        // Boleta Simple (<= S/ 700): documento opcional en el comprobante; si lo ingresó, validar formato
+        if (cleanDoc) {
+          const docErr = validateDocumentByType(docType, cleanDoc);
+          if (docErr) {
+            return {
+              valid: false,
+              error: docErr,
+              igvExempt: false,
+              taxExemptionStatus: 'NOT_APPLICABLE',
+              daysInPeru: null,
+              voucherType: 'BOLETA',
+              boletaMode: 'SIMPLE',
+            };
+          }
+        }
+        return {
+          valid: true,
+          igvExempt: false,
+          taxExemptionStatus: 'NOT_APPLICABLE',
+          daysInPeru: null,
+          voucherType: 'BOLETA',
+          boletaMode: 'SIMPLE',
+        };
+      }
+
+      // Boleta con Documento (elegida por el usuario u obligatoria > S/ 700)
+      const docErr = validateDocumentByType(docType, cleanDoc);
+      if (docErr) {
+        return {
+          valid: false,
+          error:
+            totalPen > SUNAT_BOLETA_ID_THRESHOLD_PEN
+              ? `Monto supera S/ ${SUNAT_BOLETA_ID_THRESHOLD_PEN.toFixed(2)} (SUNAT): ${docErr}`
+              : docErr,
+          igvExempt: false,
+          taxExemptionStatus: 'NOT_APPLICABLE',
+          daysInPeru: null,
+          voucherType: 'BOLETA',
+          boletaMode: 'CON_DOCUMENTO',
+        };
+      }
+
+      return {
+        valid: true,
+        igvExempt: false,
+        taxExemptionStatus: 'NOT_APPLICABLE',
+        daysInPeru: null,
+        voucherType: 'BOLETA',
+        boletaMode: 'CON_DOCUMENTO',
+      };
+    }
+
+    // FACTURA
+    const docErr = validateDocumentByType(docType, cleanDoc);
     if (docErr) {
       return {
         valid: false,
@@ -189,42 +274,43 @@ export function evaluateTaxRegime(params: {
         igvExempt: false,
         taxExemptionStatus: 'NOT_APPLICABLE',
         daysInPeru: null,
-        voucherType: 'BOLETA',
+        voucherType: 'FACTURA',
+        boletaMode: 'CON_DOCUMENTO',
       };
     }
 
-    const voucher: VoucherType = params.requestedVoucherType === 'FACTURA' ? 'FACTURA' : 'BOLETA';
-    if (voucher === 'FACTURA') {
-      if (!validateRuc(params.ruc ?? '')) {
-        return {
-          valid: false,
-          error: 'Para emitir Factura, el RUC debe tener exactamente 11 dígitos numéricos y empezar con 10 o 20.',
-          igvExempt: false,
-          taxExemptionStatus: 'NOT_APPLICABLE',
-          daysInPeru: null,
-          voucherType: 'FACTURA',
-        };
-      }
-      if (!params.businessName?.trim() || params.businessName.trim().length < 3) {
-        return {
-          valid: false,
-          error: 'Para emitir Factura, la Razón Social es obligatoria.',
-          igvExempt: false,
-          taxExemptionStatus: 'NOT_APPLICABLE',
-          daysInPeru: null,
-          voucherType: 'FACTURA',
-        };
-      }
-      if (!params.fiscalAddress?.trim() || params.fiscalAddress.trim().length < 5) {
-        return {
-          valid: false,
-          error: 'Para emitir Factura, la Dirección Fiscal es obligatoria.',
-          igvExempt: false,
-          taxExemptionStatus: 'NOT_APPLICABLE',
-          daysInPeru: null,
-          voucherType: 'FACTURA',
-        };
-      }
+    if (!validateRuc(params.ruc ?? '')) {
+      return {
+        valid: false,
+        error: 'Para emitir Factura, el RUC debe tener exactamente 11 dígitos numéricos y empezar con 10 o 20.',
+        igvExempt: false,
+        taxExemptionStatus: 'NOT_APPLICABLE',
+        daysInPeru: null,
+        voucherType: 'FACTURA',
+        boletaMode: 'CON_DOCUMENTO',
+      };
+    }
+    if (!params.businessName?.trim() || params.businessName.trim().length < 3) {
+      return {
+        valid: false,
+        error: 'Para emitir Factura, la Razón Social es obligatoria.',
+        igvExempt: false,
+        taxExemptionStatus: 'NOT_APPLICABLE',
+        daysInPeru: null,
+        voucherType: 'FACTURA',
+        boletaMode: 'CON_DOCUMENTO',
+      };
+    }
+    if (!params.fiscalAddress?.trim() || params.fiscalAddress.trim().length < 5) {
+      return {
+        valid: false,
+        error: 'Para emitir Factura, la Dirección Fiscal es obligatoria.',
+        igvExempt: false,
+        taxExemptionStatus: 'NOT_APPLICABLE',
+        daysInPeru: null,
+        voucherType: 'FACTURA',
+        boletaMode: 'CON_DOCUMENTO',
+      };
     }
 
     return {
@@ -232,7 +318,8 @@ export function evaluateTaxRegime(params: {
       igvExempt: false,
       taxExemptionStatus: 'NOT_APPLICABLE',
       daysInPeru: null,
-      voucherType: voucher,
+      voucherType: 'FACTURA',
+      boletaMode: 'CON_DOCUMENTO',
     };
   }
 

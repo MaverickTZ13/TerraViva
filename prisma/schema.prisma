@@ -78,6 +78,7 @@ model Reservation {
   taxExemptionStatus String  @default("NOT_APPLICABLE") // NOT_APPLICABLE | PROVISIONAL_PENDING_TAM | VERIFIED_EXEMPT | EXCEEDED_60_DAYS | RELIQUIDATED_IGV18
   voucherType        String // BOLETA | FACTURA | FACTURA_EXPORTACION
   voucherNumber      String? // Correlativo SUNAT ascendente: B001-00000001, F001-00000001, FE01-00000001
+  boletaMode         String  @default("CON_DOCUMENTO") // SIMPLE (<= S/ 700) | CON_DOCUMENTO (obligatorio > S/ 700)
   ruc                String?
   businessName       String?
   fiscalAddress      String?

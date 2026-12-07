@@ -2,7 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { generateNextVoucherNumber, hasRoomOverlap } from '@/lib/availability';
 import { calculateReservationPricing, round2 } from '@/lib/pricing';
-import { evaluateTaxRegime, validateStayDates, type TaxStatus } from '@/lib/validators';
+import {
+  evaluateTaxRegime,
+  SUNAT_BOLETA_ID_THRESHOLD_PEN,
+  validateDocumentByType,
+  validateStayDates,
+  type TaxStatus,
+} from '@/lib/validators';
 import { getTodayLima } from '@/lib/peru-dates';
 
 export async function GET(
@@ -110,16 +116,53 @@ export async function PATCH(
       );
     }
 
+    // Precalcular total para validar regla SUNAT S/ 700 en Boleta Simple
+    const residentPreview = calculateReservationPricing({
+      pricePerNightPen: reservation.room.basePricePen,
+      nights: dateVal.nights,
+      igvExempt: false,
+      addonAirportTransfer: reservation.addonAirportTransfer,
+      addonLateCheckout: reservation.addonLateCheckout,
+      promoCode: reservation.promoCode,
+    });
+
+    const suppliedDocType = String(body.docType || reservation.holderDocType || 'DNI')
+      .trim()
+      .toUpperCase();
+    const suppliedDocNumber = String(body.docNumber ?? reservation.holderDocNumber ?? '').trim();
+
+    let nextBoletaMode = reservation.boletaMode || 'CON_DOCUMENTO';
+    if (
+      reservation.taxStatus === 'RESIDENT' &&
+      reservation.voucherType === 'BOLETA' &&
+      nextBoletaMode === 'SIMPLE' &&
+      residentPreview.totalAmountPen > SUNAT_BOLETA_ID_THRESHOLD_PEN
+    ) {
+      const docErr = validateDocumentByType(suppliedDocType, suppliedDocNumber);
+      if (docErr) {
+        return NextResponse.json(
+          {
+            error: `El nuevo total (S/ ${residentPreview.totalAmountPen.toFixed(2)}) supera los S/ ${SUNAT_BOLETA_ID_THRESHOLD_PEN.toFixed(2)}. Por normativa SUNAT debe ingresar un DNI, CE o Pasaporte válido para emitir Boleta con Documento.`,
+            requiresDocument: true,
+          },
+          { status: 400 }
+        );
+      }
+      nextBoletaMode = 'CON_DOCUMENTO';
+    }
+
     // Revalidar regla de 60 días D.L. N.° 919 si es turista extranjero
     const taxEval = evaluateTaxRegime({
       taxStatus: reservation.taxStatus as TaxStatus,
       requestedVoucherType: reservation.voucherType,
+      requestedBoletaMode: nextBoletaMode,
+      totalAmountPen: residentPreview.totalAmountPen,
       ruc: reservation.ruc ?? undefined,
       businessName: reservation.businessName ?? undefined,
       fiscalAddress: reservation.fiscalAddress ?? undefined,
       nationality: reservation.holderNationality,
-      docType: reservation.holderDocType,
-      docNumber: reservation.holderDocNumber,
+      docType: suppliedDocType,
+      docNumber: suppliedDocNumber,
       notEnteredPeruYet: reservation.notEnteredPeruYet,
       peruEntryDate: reservation.peruEntryDate ?? undefined,
       tamCode: reservation.tamCode ?? undefined,
@@ -176,6 +219,9 @@ export async function PATCH(
             : taxEval.taxExemptionStatus,
         voucherType: newVoucherType,
         voucherNumber: newVoucherNumber,
+        boletaMode: newVoucherType === 'BOLETA' ? nextBoletaMode : 'CON_DOCUMENTO',
+        holderDocType: suppliedDocType,
+        holderDocNumber: suppliedDocNumber,
         lodgingGrossPen: pricing.lodgingGrossPen,
         discountAmountPen: pricing.discountAmountPen,
         lodgingSubtotalPen: pricing.lodgingSubtotalPen,
@@ -192,6 +238,17 @@ export async function PATCH(
         guests: { orderBy: { isHolder: 'desc' } },
       },
     });
+
+    // Sincronizar documento en registro de huésped titular si se agregó al superar S/ 700
+    if (suppliedDocNumber && suppliedDocNumber !== reservation.holderDocNumber) {
+      const holderGuest = reservation.guests.find((g) => g.isHolder);
+      if (holderGuest) {
+        await prisma.guest.update({
+          where: { id: holderGuest.id },
+          data: { docType: suppliedDocType, docNumber: suppliedDocNumber },
+        });
+      }
+    }
 
     // Sincronizar estado operativo de habitación si cambia respecto al día de hoy
     if (reservation.checkIn === todayLima && newCheckIn !== todayLima && reservation.room.status === 'RESERVED') {
