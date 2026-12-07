@@ -57,6 +57,7 @@ function RoomsCatalogContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
+  const [floorFilter, setFloorFilter] = useState<string>('ALL');
 
   const fetchRooms = useCallback(async () => {
     setLoading(true);
@@ -103,10 +104,11 @@ function RoomsCatalogContent() {
     router.push(`/habitaciones?${qs.toString()}`);
   };
 
-  const filteredRooms =
-    categoryFilter === 'ALL'
-      ? rooms
-      : rooms.filter((r) => r.category === categoryFilter);
+  const filteredRooms = rooms.filter((r) => {
+    if (categoryFilter !== 'ALL' && r.category !== categoryFilter) return false;
+    if (floorFilter !== 'ALL' && !r.roomNumber.startsWith(floorFilter)) return false;
+    return true;
+  });
 
   const categoryLabels: Record<string, string> = {
     ALL: 'Todas',
@@ -150,21 +152,43 @@ function RoomsCatalogContent() {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
-          {Object.entries(categoryLabels).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setCategoryFilter(key)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                categoryFilter === key
-                  ? 'bg-charcoal-900 text-white'
-                  : 'border border-sand-300 bg-white text-charcoal-700 hover:bg-sand-100'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="flex flex-col items-start gap-2 sm:items-end">
+          <div className="flex flex-wrap gap-1.5">
+            {Object.entries(categoryLabels).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setCategoryFilter(key)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  categoryFilter === key
+                    ? 'bg-charcoal-900 text-white'
+                    : 'border border-sand-300 bg-white text-charcoal-700 hover:bg-sand-100'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-charcoal-700">Piso:</span>
+            {(['ALL', '1', '2', '3', '4', '5'] as const).map((fl) => (
+              <button
+                key={fl}
+                type="button"
+                onClick={() => setFloorFilter(fl)}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  floorFilter === fl
+                    ? 'bg-olive-600 text-white'
+                    : 'border border-sand-300 bg-white text-charcoal-700 hover:bg-sand-100'
+                }`}
+              >
+                {fl === 'ALL' ? 'Todos' : `Piso ${fl}`}
+              </button>
+            ))}
+            <span className="ml-1 text-[11px] font-medium text-charcoal-700">
+              ({filteredRooms.length} disponibles)
+            </span>
+          </div>
         </div>
       </div>
 
@@ -215,6 +239,9 @@ function RoomsCatalogContent() {
                 />
                 <span className="absolute left-3 top-3 rounded-full bg-charcoal-900/85 px-2.5 py-0.5 text-[11px] font-semibold text-white">
                   {categoryLabels[room.category] || room.category}
+                </span>
+                <span className="absolute bottom-3 left-3 rounded-lg bg-white/95 px-2 py-0.5 font-mono text-[11px] font-bold text-charcoal-900 shadow-sm">
+                  Piso {room.roomNumber.charAt(0)} • Hab. #{room.roomNumber}
                 </span>
               </div>
 

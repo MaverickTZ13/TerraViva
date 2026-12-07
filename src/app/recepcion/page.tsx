@@ -181,6 +181,7 @@ export default function ReceptionPage() {
   const [loadingDash, setLoadingDash] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('RESERVATIONS');
   const [locationFilter, setLocationFilter] = useState('ALL');
+  const [floorFilter, setFloorFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -447,10 +448,40 @@ export default function ReceptionPage() {
 
   const filteredRooms = useMemo(() => {
     if (!dashboard) return [];
-    return dashboard.rooms.filter(
-      (r) => locationFilter === 'ALL' || r.location.slug === locationFilter
-    );
-  }, [dashboard, locationFilter]);
+    return dashboard.rooms.filter((r) => {
+      if (locationFilter !== 'ALL' && r.location.slug !== locationFilter) return false;
+      if (floorFilter !== 'ALL' && !r.roomNumber.startsWith(floorFilter)) return false;
+      return true;
+    });
+  }, [dashboard, locationFilter, floorFilter]);
+
+  // Agrupar habitaciones por Sede y luego por Piso (4 por piso: 101-104 ... 501-504)
+  const roomsGroupedByHotelAndFloor = useMemo(() => {
+    const byHotel = new Map<
+      string,
+      { location: LocationItem; floors: Map<string, RoomItem[]> }
+    >();
+    for (const room of filteredRooms) {
+      let entry = byHotel.get(room.location.id);
+      if (!entry) {
+        entry = { location: room.location, floors: new Map() };
+        byHotel.set(room.location.id, entry);
+      }
+      const floor = room.roomNumber.charAt(0) || '1';
+      const list = entry.floors.get(floor) || [];
+      list.push(room);
+      entry.floors.set(floor, list);
+    }
+    return Array.from(byHotel.values()).map((h) => ({
+      location: h.location,
+      floors: Array.from(h.floors.entries())
+        .sort(([a], [b]) => Number(a) - Number(b))
+        .map(([floor, rooms]) => ({
+          floor,
+          rooms: rooms.sort((a, b) => a.roomNumber.localeCompare(b.roomNumber)),
+        })),
+    }));
+  }, [filteredRooms]);
 
   if (!authChecked) {
     return (
@@ -1047,83 +1078,120 @@ export default function ReceptionPage() {
 
           {/* ================= TAB 2: GESTIÓN DE HABITACIONES ================= */}
           {activeTab === 'ROOMS' && (
-            <div className="mt-6 space-y-4">
+            <div className="mt-6 space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm text-charcoal-700">
-                  Cambia en tiempo real el estado operativo de cada habitación entre Disponible, Reservada, Ocupada y En Limpieza.
+                  Inventario organizado por sede y piso (<strong>20 habitaciones por hotel, 4 por piso</strong>: 101–104 hasta 501–504). Cambia el estado operativo en tiempo real.
                 </p>
-                <select
-                  value={locationFilter}
-                  onChange={(e) => setLocationFilter(e.target.value)}
-                  className="rounded-xl border border-sand-300 bg-white px-3.5 py-2 text-sm"
-                >
-                  <option value="ALL">Todas las sedes</option>
-                  {dashboard.locations.map((loc) => (
-                    <option key={loc.id} value={loc.slug}>
-                      {loc.name}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    value={locationFilter}
+                    onChange={(e) => setLocationFilter(e.target.value)}
+                    className="rounded-xl border border-sand-300 bg-white px-3.5 py-2 text-sm"
+                  >
+                    <option value="ALL">Todas las sedes (80 hab.)</option>
+                    {dashboard.locations.map((loc) => (
+                      <option key={loc.id} value={loc.slug}>
+                        {loc.name} (20 hab.)
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={floorFilter}
+                    onChange={(e) => setFloorFilter(e.target.value)}
+                    className="rounded-xl border border-sand-300 bg-white px-3.5 py-2 text-sm"
+                  >
+                    <option value="ALL">Todos los pisos (1–5)</option>
+                    <option value="1">Piso 1 (101–104)</option>
+                    <option value="2">Piso 2 (201–204)</option>
+                    <option value="3">Piso 3 (301–304)</option>
+                    <option value="4">Piso 4 (401–404)</option>
+                    <option value="5">Piso 5 (501–504)</option>
+                  </select>
+                </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {filteredRooms.map((room) => {
-                  const meta = roomStatusMeta[room.status];
-                  return (
-                    <div
-                      key={room.id}
-                      className="rounded-2xl border border-sand-200 bg-white p-4 shadow-sm"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <span className="text-[11px] font-semibold text-terracotta-600">
-                            {room.location.city}
-                          </span>
-                          <h3 className="font-serif text-base font-bold text-charcoal-900">
-                            Hab. #{room.roomNumber} — {room.category}
-                          </h3>
-                        </div>
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1 ${meta.badge}`}
-                        >
-                          {meta.label}
-                        </span>
-                      </div>
+              {roomsGroupedByHotelAndFloor.map((hotelGroup) => (
+                <div
+                  key={hotelGroup.location.id}
+                  className="space-y-4 rounded-2xl border border-sand-200 bg-sand-50/70 p-5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sand-200 pb-3">
+                    <h2 className="font-serif text-xl font-bold text-charcoal-900">
+                      {hotelGroup.location.name}
+                    </h2>
+                    <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-charcoal-700 ring-1 ring-sand-300">
+                      {hotelGroup.floors.reduce((acc, f) => acc + f.rooms.length, 0)} habitaciones mostradas
+                    </span>
+                  </div>
 
-                      <p className="mt-1 text-xs text-charcoal-700">{room.name}</p>
-                      <p className="mt-1 text-xs text-charcoal-700">
-                        Capacidad: {room.maxCapacity} adulto(s) • Tarifa:{' '}
-                        <strong>S/ {room.basePricePen.toFixed(2)}</strong>
-                      </p>
+                  {hotelGroup.floors.map(({ floor, rooms }) => (
+                    <div key={floor} className="space-y-2.5">
+                      <h3 className="text-xs font-extrabold uppercase tracking-wider text-olive-700">
+                        Piso {floor} ({rooms.map((r) => `#${r.roomNumber}`).join(' • ')})
+                      </h3>
+                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        {rooms.map((room) => {
+                          const meta = roomStatusMeta[room.status];
+                          return (
+                            <div
+                              key={room.id}
+                              className="rounded-2xl border border-sand-200 bg-white p-4 shadow-sm"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <span className="text-[11px] font-semibold text-terracotta-600">
+                                    Piso {floor} • {room.category}
+                                  </span>
+                                  <h4 className="font-serif text-base font-bold text-charcoal-900">
+                                    Hab. #{room.roomNumber}
+                                  </h4>
+                                </div>
+                                <span
+                                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1 ${meta.badge}`}
+                                >
+                                  {meta.label}
+                                </span>
+                              </div>
 
-                      <div className="mt-3 grid grid-cols-2 gap-1.5 border-t border-sand-100 pt-3">
-                        {(
-                          [
-                            ['AVAILABLE', 'Disponible'],
-                            ['RESERVED', 'Reservada'],
-                            ['OCCUPIED', 'Ocupada'],
-                            ['CLEANING', 'En Limpieza'],
-                          ] as const
-                        ).map(([st, label]) => (
-                          <button
-                            key={st}
-                            type="button"
-                            disabled={room.status === st || busyId === room.id}
-                            onClick={() => handleRoomStatusChange(room.id, st)}
-                            className={`rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors ${
-                              room.status === st
-                                ? 'bg-charcoal-900 text-white'
-                                : 'border border-sand-300 bg-sand-50 text-charcoal-800 hover:bg-sand-100'
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        ))}
+                              <p className="mt-1 text-xs text-charcoal-700">{room.name}</p>
+                              <p className="mt-1 text-xs text-charcoal-700">
+                                Cap.: {room.maxCapacity} adulto(s) •{' '}
+                                <strong>S/ {room.basePricePen.toFixed(2)}</strong>
+                              </p>
+
+                              <div className="mt-3 grid grid-cols-2 gap-1.5 border-t border-sand-100 pt-3">
+                                {(
+                                  [
+                                    ['AVAILABLE', 'Disponible'],
+                                    ['RESERVED', 'Reservada'],
+                                    ['OCCUPIED', 'Ocupada'],
+                                    ['CLEANING', 'En Limpieza'],
+                                  ] as const
+                                ).map(([st, label]) => (
+                                  <button
+                                    key={st}
+                                    type="button"
+                                    disabled={room.status === st || busyId === room.id}
+                                    onClick={() => handleRoomStatusChange(room.id, st)}
+                                    className={`rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors ${
+                                      room.status === st
+                                        ? 'bg-charcoal-900 text-white'
+                                        : 'border border-sand-300 bg-sand-50 text-charcoal-800 hover:bg-sand-100'
+                                    }`}
+                                  >
+                                    {label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+                  ))}
+                </div>
+              ))}
             </div>
           )}
 

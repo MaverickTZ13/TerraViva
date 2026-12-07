@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
       include: {
         location: true,
       },
-      orderBy: [{ location: { city: 'asc' } }, { basePricePen: 'asc' }],
+      orderBy: [{ location: { city: 'asc' } }, { roomNumber: 'asc' }],
     });
 
     const availableRooms = rooms

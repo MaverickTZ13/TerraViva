@@ -85,11 +85,19 @@ async function main() {
     createdLocations[loc.slug] = { id: created.id, name: created.name };
   }
 
-  // 3. 16 Habitaciones variadas (4 por sede: Simple, Doble, Matrimonial, Suite)
-  const roomTemplates = [
+  // 3. 80 Habitaciones (20 por sede: 5 pisos x 4 habitaciones por piso: 101-104 ... 501-504)
+  const roomTemplatesByCategory: Record<
+    'SIMPLE' | 'DOBLE' | 'MATRIMONIAL' | 'SUITE',
     {
-      category: 'SIMPLE',
-      roomNumber: '101',
+      name: string;
+      description: string;
+      maxCapacity: number;
+      priceFactor: number;
+      amenities: string[];
+      imageUrl: string;
+    }
+  > = {
+    SIMPLE: {
       name: 'Habitación Simple Ejecutiva',
       description:
         'Diseñada para viajeros solos (+18). Cama Queen de algodón pima peruano, escritorio ergonómico, ducha española y cortinas blackout.',
@@ -106,9 +114,7 @@ async function main() {
       imageUrl:
         'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?auto=format&fit=crop&w=1200&q=80',
     },
-    {
-      category: 'DOBLE',
-      roomNumber: '202',
+    DOBLE: {
       name: 'Habitación Doble Twin Superior',
       description:
         'Amplio espacio con dos camas de plaza y media, aislamiento acústico premium y detalles en madera natural. Exclusiva para 2 adultos.',
@@ -125,9 +131,7 @@ async function main() {
       imageUrl:
         'https://images.unsplash.com/photo-1595576508898-0ad5c879a061?auto=format&fit=crop&w=1200&q=80',
     },
-    {
-      category: 'MATRIMONIAL',
-      roomNumber: '305',
+    MATRIMONIAL: {
       name: 'Habitación Matrimonial Deluxe',
       description:
         'Pensada para parejas adultas que buscan calma y confort. Cama King, iluminación cálida regulable, ropa de cama de 400 hilos y vista exterior.',
@@ -144,9 +148,7 @@ async function main() {
       imageUrl:
         'https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=1200&q=80',
     },
-    {
-      category: 'SUITE',
-      roomNumber: '401',
+    SUITE: {
       name: 'Suite Tierra Viva Panorámica',
       description:
         'Nuestra categoría insignia (+18). Sala de estar independiente, dormitorio King con sofá cama adulto adicional, tina de inmersión y terraza privada.',
@@ -163,6 +165,30 @@ async function main() {
       imageUrl:
         'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1200&q=80',
     },
+  };
+
+  // Distribución exacta de 5 pisos x 4 habitaciones (101-104, 201-204, 301-304, 401-404, 501-504)
+  const floorPlan: Array<[string, 'SIMPLE' | 'DOBLE' | 'MATRIMONIAL' | 'SUITE']> = [
+    ['101', 'SIMPLE'],
+    ['102', 'SIMPLE'],
+    ['103', 'DOBLE'],
+    ['104', 'MATRIMONIAL'],
+    ['201', 'SIMPLE'],
+    ['202', 'DOBLE'],
+    ['203', 'DOBLE'],
+    ['204', 'MATRIMONIAL'],
+    ['301', 'SIMPLE'],
+    ['302', 'DOBLE'],
+    ['303', 'MATRIMONIAL'],
+    ['304', 'MATRIMONIAL'],
+    ['401', 'SUITE'],
+    ['402', 'DOBLE'],
+    ['403', 'MATRIMONIAL'],
+    ['404', 'SUITE'],
+    ['501', 'SIMPLE'],
+    ['502', 'DOBLE'],
+    ['503', 'MATRIMONIAL'],
+    ['504', 'SUITE'],
   ];
 
   const basePriceBySlug: Record<string, number> = {
@@ -176,14 +202,15 @@ async function main() {
 
   for (const [slug, loc] of Object.entries(createdLocations)) {
     const base = basePriceBySlug[slug];
-    for (const tpl of roomTemplates) {
+    for (const [roomNumber, category] of floorPlan) {
+      const tpl = roomTemplatesByCategory[category];
       const price = Math.round(base * tpl.priceFactor);
       const room = await prisma.room.create({
         data: {
           locationId: loc.id,
-          roomNumber: tpl.roomNumber,
+          roomNumber,
           name: tpl.name,
-          category: tpl.category,
+          category,
           description: tpl.description,
           maxCapacity: tpl.maxCapacity,
           basePricePen: price,
@@ -192,7 +219,10 @@ async function main() {
           status: 'AVAILABLE',
         },
       });
-      roomsByKey[`${slug}:${tpl.category}`] = { id: room.id, basePricePen: room.basePricePen };
+      roomsByKey[`${slug}:${roomNumber}`] = { id: room.id, basePricePen: room.basePricePen };
+      if (!roomsByKey[`${slug}:${category}`]) {
+        roomsByKey[`${slug}:${category}`] = { id: room.id, basePricePen: room.basePricePen };
+      }
     }
   }
 
@@ -565,7 +595,7 @@ async function main() {
     },
   });
 
-  console.log('Seed completado con éxito: 4 sedes, 16 habitaciones, 4 reservas demo y 2 registros en Libro de Reclamaciones.');
+  console.log('Seed completado con éxito: 4 sedes, 80 habitaciones (20 por sede, 5 pisos x 4), 4 reservas demo y 2 registros en Libro de Reclamaciones.');
 }
 
 main()
