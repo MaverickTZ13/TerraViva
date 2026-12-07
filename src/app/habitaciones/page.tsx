@@ -50,7 +50,7 @@ function RoomsCatalogContent() {
   const location = searchParams.get('location') || 'all';
   const checkIn = searchParams.get('checkIn') || addDays(today, 1);
   const checkOut = searchParams.get('checkOut') || addDays(today, 3);
-  const adults = Math.max(1, Number(searchParams.get('adults') || '2'));
+  const adults = Math.max(1, Number(searchParams.get('adults') || '1'));
 
   const [rooms, setRooms] = useState<AvailableRoom[]>([]);
   const [nights, setNights] = useState<number>(2);

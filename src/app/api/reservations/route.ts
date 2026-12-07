@@ -9,7 +9,11 @@ import {
   type TaxStatus,
 } from '@/lib/validators';
 import { calculateReservationPricing } from '@/lib/pricing';
-import { generateReservationCode, hasRoomOverlap } from '@/lib/availability';
+import {
+  generateNextVoucherNumber,
+  generateReservationCode,
+  hasRoomOverlap,
+} from '@/lib/availability';
 import { getTodayLima } from '@/lib/peru-dates';
 
 interface CompanionPayload {
@@ -184,6 +188,24 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // 7B. Validar que no existan documentos duplicados entre titular y acompañantes
+    const seenDocs = new Set<string>();
+    const holderDocKey = `${(body.taxStatus === 'FOREIGN_TOURIST' ? 'PASSPORT' : holderDocType)}:${holderDocNumber.toUpperCase()}`;
+    seenDocs.add(holderDocKey);
+    for (let i = 0; i < validatedCompanions.length; i++) {
+      const c = validatedCompanions[i];
+      const key = `${c.docType}:${c.docNumber.toUpperCase()}`;
+      if (seenDocs.has(key)) {
+        return NextResponse.json(
+          {
+            error: `Documento duplicado detectado (${c.docType} ${c.docNumber}): cada huésped de la reserva debe tener un documento de identidad único.`,
+          },
+          { status: 400 }
+        );
+      }
+      seenDocs.add(key);
+    }
+
     // 8. Evaluación migratoria y tributaria (D.L. N.° 919 / SUNAT)
     const taxStatus: TaxStatus =
       body.taxStatus === 'FOREIGN_TOURIST' ? 'FOREIGN_TOURIST' : 'RESIDENT';
@@ -218,7 +240,8 @@ export async function POST(request: NextRequest) {
       const cardDigits = String(body.cardNumber || '').replace(/\D/g, '');
       const cardExpiry = String(body.cardExpiry || '').trim();
       const cardCvv = String(body.cardCvv || '').trim();
-      const cardHolder = String(body.cardHolder || '').trim();
+      const cardHolder =
+        String(body.cardHolder || '').trim() || `${holderFirstName} ${holderLastName}`.trim();
       if (cardDigits.length < 13 || cardDigits.length > 19) {
         return NextResponse.json(
           { error: 'Ingrese un número de tarjeta válido (13 a 19 dígitos).' },
@@ -291,6 +314,7 @@ export async function POST(request: NextRequest) {
     });
 
     const code = await generateReservationCode();
+    const voucherNumber = await generateNextVoucherNumber(taxEval.voucherType);
     const selectedCurrency = body.selectedCurrency === 'USD' ? 'USD' : 'PEN';
 
     // 12. Persistir reserva y todos los huéspedes en BD
@@ -326,6 +350,7 @@ export async function POST(request: NextRequest) {
         igvExempt: taxEval.igvExempt,
         taxExemptionStatus: taxEval.taxExemptionStatus,
         voucherType: taxEval.voucherType,
+        voucherNumber,
         ruc: taxEval.voucherType === 'FACTURA' ? String(body.ruc || '').trim() : null,
         businessName:
           taxEval.voucherType === 'FACTURA' ? String(body.businessName || '').trim() : null,

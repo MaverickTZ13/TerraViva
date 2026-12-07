@@ -75,11 +75,20 @@ export async function POST(request: NextRequest) {
     const year = todayLima.slice(0, 4);
     const prefix = `LR-${year}-`;
 
-    const existingCount = await prisma.complaint.count({
+    const existing = await prisma.complaint.findMany({
       where: { code: { startsWith: prefix } },
+      select: { code: true },
     });
 
-    const nextSeq = String(existingCount + 1).padStart(4, '0');
+    let maxSeq = 0;
+    for (const row of existing) {
+      const parsed = Number.parseInt(row.code.slice(prefix.length), 10);
+      if (Number.isFinite(parsed) && parsed > maxSeq) {
+        maxSeq = parsed;
+      }
+    }
+
+    const nextSeq = String(maxSeq + 1).padStart(4, '0');
     const code = `${prefix}${nextSeq}`;
     const deadlineDate = addBusinessDays(todayLima, 15); // Ley N.° 31435: 15 días hábiles improrrogables
 

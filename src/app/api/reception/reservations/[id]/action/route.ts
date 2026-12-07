@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getStaffSession } from '@/lib/auth';
 import { calculateReservationPricing, round2 } from '@/lib/pricing';
-import { daysBetween, isValidIsoDate } from '@/lib/peru-dates';
+import { daysBetween, getTodayLima, isValidIsoDate } from '@/lib/peru-dates';
+import { generateNextVoucherNumber } from '@/lib/availability';
 
 export async function POST(
   request: NextRequest,
@@ -78,9 +79,13 @@ export async function POST(
           );
         }
 
-        if (entryDate > reservation.checkIn) {
+        const todayLima = getTodayLima();
+        if (entryDate > reservation.checkIn || entryDate > todayLima) {
           return NextResponse.json(
-            { error: 'La fecha de ingreso al Perú no puede ser posterior al Check-in.' },
+            {
+              error:
+                'La fecha de ingreso al Perú no puede ser posterior al Check-in ni una fecha futura.',
+            },
             { status: 400 }
           );
         }
@@ -163,12 +168,15 @@ export async function POST(
         Math.max(0, recalculated.totalAmountPen - reservation.amountPaidPen)
       );
 
+      const nextBoletaNumber = await generateNextVoucherNumber('BOLETA');
+
       const updated = await prisma.reservation.update({
         where: { id: reservation.id },
         data: {
           igvExempt: false,
           taxExemptionStatus: 'RELIQUIDATED_IGV18',
           voucherType: 'BOLETA',
+          voucherNumber: nextBoletaNumber,
           lodgingIgvPen: recalculated.lodgingIgvPen,
           addonsIgvPen: recalculated.addonsIgvPen,
           totalSubtotalPen: recalculated.totalSubtotalPen,
@@ -183,7 +191,7 @@ export async function POST(
 
       return NextResponse.json({
         reservation: updated,
-        message: `Reserva re-liquidada con 18% IGV. Saldo pendiente generado: S/ ${pendingBalancePen.toFixed(2)}.`,
+        message: `Reserva re-liquidada con 18% IGV (${nextBoletaNumber}). Saldo pendiente generado: S/ ${pendingBalancePen.toFixed(2)}.`,
       });
     }
 

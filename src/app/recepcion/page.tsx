@@ -88,6 +88,7 @@ interface ReservationItem {
   igvExempt: boolean;
   taxExemptionStatus: string;
   voucherType: string;
+  voucherNumber?: string | null;
   totalAmountPen: number;
   amountPaidPen: number;
   pendingBalancePen: number;
@@ -845,6 +846,11 @@ export default function ReceptionPage() {
                           />
                           <span className="text-[11px] text-charcoal-700">
                             Comprobante: <strong>{res.voucherType}</strong>
+                            {res.voucherNumber ? (
+                              <span className="ml-1 rounded bg-sand-100 px-1.5 py-0.5 font-mono font-bold text-terracotta-700">
+                                {res.voucherNumber}
+                              </span>
+                            ) : null}
                           </span>
                           {res.pendingBalancePen > 0 && (
                             <span className="rounded-lg bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700 ring-1 ring-red-300">

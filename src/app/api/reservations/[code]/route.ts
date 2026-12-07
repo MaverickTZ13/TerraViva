@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { hasRoomOverlap } from '@/lib/availability';
+import { generateNextVoucherNumber, hasRoomOverlap } from '@/lib/availability';
 import { calculateReservationPricing, round2 } from '@/lib/pricing';
 import { evaluateTaxRegime, validateStayDates, type TaxStatus } from '@/lib/validators';
 import { getTodayLima } from '@/lib/peru-dates';
@@ -151,6 +151,17 @@ export async function PATCH(
       Math.max(0, pricing.totalAmountPen - reservation.amountPaidPen)
     );
 
+    const newVoucherType = effectiveIgvExempt
+      ? 'FACTURA_EXPORTACION'
+      : reservation.voucherType === 'FACTURA'
+        ? 'FACTURA'
+        : 'BOLETA';
+
+    const newVoucherNumber =
+      newVoucherType !== reservation.voucherType || !reservation.voucherNumber
+        ? await generateNextVoucherNumber(newVoucherType)
+        : reservation.voucherNumber;
+
     const updated = await prisma.reservation.update({
       where: { id: reservation.id },
       data: {
@@ -163,11 +174,8 @@ export async function PATCH(
           reservation.taxExemptionStatus === 'RELIQUIDATED_IGV18'
             ? 'RELIQUIDATED_IGV18'
             : taxEval.taxExemptionStatus,
-        voucherType: effectiveIgvExempt
-          ? 'FACTURA_EXPORTACION'
-          : reservation.voucherType === 'FACTURA'
-            ? 'FACTURA'
-            : 'BOLETA',
+        voucherType: newVoucherType,
+        voucherNumber: newVoucherNumber,
         lodgingGrossPen: pricing.lodgingGrossPen,
         discountAmountPen: pricing.discountAmountPen,
         lodgingSubtotalPen: pricing.lodgingSubtotalPen,
@@ -184,6 +192,19 @@ export async function PATCH(
         guests: { orderBy: { isHolder: 'desc' } },
       },
     });
+
+    // Sincronizar estado operativo de habitación si cambia respecto al día de hoy
+    if (reservation.checkIn === todayLima && newCheckIn !== todayLima && reservation.room.status === 'RESERVED') {
+      await prisma.room.update({
+        where: { id: reservation.roomId },
+        data: { status: 'AVAILABLE' },
+      });
+    } else if (newCheckIn === todayLima && reservation.room.status === 'AVAILABLE') {
+      await prisma.room.update({
+        where: { id: reservation.roomId },
+        data: { status: 'RESERVED' },
+      });
+    }
 
     return NextResponse.json({
       reservation: updated,

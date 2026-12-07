@@ -55,6 +55,7 @@ CREATE TABLE "Reservation" (
     "igvExempt" BOOLEAN NOT NULL DEFAULT false,
     "taxExemptionStatus" TEXT NOT NULL DEFAULT 'NOT_APPLICABLE',
     "voucherType" TEXT NOT NULL,
+    "voucherNumber" TEXT,
     "ruc" TEXT,
     "businessName" TEXT,
     "fiscalAddress" TEXT,

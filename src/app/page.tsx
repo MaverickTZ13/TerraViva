@@ -63,7 +63,7 @@ export default async function HomePage() {
               initialLocation="all"
               initialCheckIn={defaultCheckIn}
               initialCheckOut={defaultCheckOut}
-              initialAdults={2}
+              initialAdults={1}
             />
           </div>
         </div>
@@ -132,7 +132,7 @@ export default async function HomePage() {
               </h2>
             </div>
             <Link
-              href={`/habitaciones?location=all&checkIn=${defaultCheckIn}&checkOut=${defaultCheckOut}&adults=2`}
+              href={`/habitaciones?location=all&checkIn=${defaultCheckIn}&checkOut=${defaultCheckOut}&adults=1`}
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-terracotta-600 hover:text-terracotta-700"
             >
               Ver todas las habitaciones disponibles
@@ -185,7 +185,7 @@ export default async function HomePage() {
                         />
                       </div>
                       <Link
-                        href={`/habitaciones?location=${loc.slug}&checkIn=${defaultCheckIn}&checkOut=${defaultCheckOut}&adults=2`}
+                        href={`/habitaciones?location=${loc.slug}&checkIn=${defaultCheckIn}&checkOut=${defaultCheckOut}&adults=1`}
                         className="inline-flex items-center gap-1 rounded-lg bg-olive-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-olive-700"
                       >
                         Explorar

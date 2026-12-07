@@ -30,6 +30,7 @@ export interface ReservationVoucherData {
   igvExempt: boolean;
   taxExemptionStatus: string;
   voucherType: string;
+  voucherNumber?: string | null;
   ruc: string | null;
   businessName: string | null;
   fiscalAddress: string | null;
@@ -142,8 +143,11 @@ export function VoucherView({ reservation }: { reservation: ReservationVoucherDa
               {legal.title}
             </p>
             <p className="mt-0.5 text-[11px] text-charcoal-700">{legal.subtitle}</p>
-            <p className="mt-2 font-mono text-sm font-bold text-terracotta-600">
-              {legal.series}-{reservation.code}
+            <p className="mt-2 font-mono text-base font-extrabold text-terracotta-600">
+              {reservation.voucherNumber || `${legal.series}-00000001`}
+            </p>
+            <p className="text-[11px] font-semibold text-charcoal-700">
+              Código de Reserva: <span className="font-mono text-charcoal-900">{reservation.code}</span>
             </p>
             <div className="mt-1.5 flex items-center gap-2 md:justify-end">
               <span
@@ -437,6 +441,23 @@ export function VoucherView({ reservation }: { reservation: ReservationVoucherDa
                         amountPen={reservation.pendingBalancePen}
                         className="text-base font-bold text-red-700"
                         subClassName="text-xs text-red-600"
+                        forceExchangeRate={reservation.exchangeRateUsed}
+                        align="right"
+                      />
+                    </td>
+                  </tr>
+                )}
+
+                {reservation.amountPaidPen > reservation.totalAmountPen + 0.009 && (
+                  <tr className="bg-olive-50 text-olive-800">
+                    <td className="px-4 py-3 font-bold">
+                      SALDO A FAVOR / REEMBOLSO POR REPROGRAMACIÓN
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <PriceDisplay
+                        amountPen={reservation.amountPaidPen - reservation.totalAmountPen}
+                        className="text-base font-bold text-olive-700"
+                        subClassName="text-xs text-olive-700"
                         forceExchangeRate={reservation.exchangeRateUsed}
                         align="right"
                       />

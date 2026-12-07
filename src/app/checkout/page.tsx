@@ -105,7 +105,9 @@ function CheckoutContent() {
   const roomId = searchParams.get('roomId') || '';
   const checkIn = searchParams.get('checkIn') || addDays(todayLima, 1);
   const checkOut = searchParams.get('checkOut') || addDays(todayLima, 3);
-  const adultsCount = Math.max(1, Number(searchParams.get('adults') || '1'));
+  const [adultsCount, setAdultsCount] = useState<number>(() =>
+    Math.max(1, Number(searchParams.get('adults') || '1'))
+  );
 
   const [room, setRoom] = useState<RoomDetail | null>(null);
   const [loadingRoom, setLoadingRoom] = useState(true);
@@ -211,7 +213,7 @@ function CheckoutContent() {
       try {
         const [roomRes, dniRes] = await Promise.all([
           fetch(
-            `/api/rooms/available?roomId=${encodeURIComponent(roomId)}&checkIn=${checkIn}&checkOut=${checkOut}&adults=${adultsCount}`
+            `/api/rooms/available?roomId=${encodeURIComponent(roomId)}&checkIn=${checkIn}&checkOut=${checkOut}&adults=1`
           ),
           fetch('/api/demo-dni'),
         ]);
@@ -223,10 +225,12 @@ function CheckoutContent() {
           setRoomError(roomData.error || 'No se pudo cargar la habitación.');
         } else if (!roomData.rooms || roomData.rooms.length === 0) {
           setRoomError(
-            'La habitación seleccionada no está disponible para esas fechas o cantidad de adultos.'
+            'La habitación seleccionada no está disponible para esas fechas.'
           );
         } else {
-          setRoom(roomData.rooms[0]);
+          const loadedRoom: RoomDetail = roomData.rooms[0];
+          setRoom(loadedRoom);
+          setAdultsCount((prev) => Math.min(Math.max(1, prev), loadedRoom.maxCapacity));
         }
       } catch {
         setRoomError('Error de conexión al verificar la habitación.');
@@ -240,7 +244,7 @@ function CheckoutContent() {
       setLoadingRoom(false);
       setRoomError('No se especificó ninguna habitación. Selecciona una desde el catálogo.');
     }
-  }, [roomId, checkIn, checkOut, adultsCount]);
+  }, [roomId, checkIn, checkOut]);
 
   const handleTaxStatusChange = (next: TaxStatus) => {
     setTaxStatus(next);
@@ -299,12 +303,15 @@ function CheckoutContent() {
         voucherLabel: 'Por determinar según días en Perú',
       };
     }
-    if (peruEntryDate > checkIn) {
+    if (peruEntryDate > checkIn || peruEntryDate > todayLima) {
       return {
         igvExempt: false,
         daysInPeru: null as number | null,
         bannerType: 'exceeded' as const,
-        bannerText: 'La fecha de ingreso al Perú no puede ser posterior a la fecha de Check-in.',
+        bannerText:
+          peruEntryDate > todayLima
+            ? 'Si aún no ha ingresado al Perú, marque "Aún no ingreso al Perú (reserva anticipada)".'
+            : 'La fecha de ingreso al Perú no puede ser posterior a la fecha de Check-in.',
         voucherLabel: 'Fecha de ingreso inválida',
       };
     }
@@ -360,6 +367,23 @@ function CheckoutContent() {
     }
     return false;
   }, [holderAgeCheck, companions, todayLima]);
+
+  const duplicateDocError = useMemo(() => {
+    const seen = new Set<string>();
+    const hType = taxStatus === 'FOREIGN_TOURIST' ? 'PASSPORT' : holderDocType;
+    const hNum = holderDocNumber.trim().toUpperCase();
+    if (hNum) seen.add(`${hType}:${hNum}`);
+    for (let i = 0; i < companions.length; i++) {
+      const cNum = companions[i].docNumber.trim().toUpperCase();
+      if (!cNum) continue;
+      const key = `${companions[i].docType}:${cNum}`;
+      if (seen.has(key)) {
+        return `Documento duplicado (${companions[i].docType} ${cNum}): cada huésped debe registrarse con su propio documento de identidad.`;
+      }
+      seen.add(key);
+    }
+    return '';
+  }, [taxStatus, holderDocType, holderDocNumber, companions]);
 
   // Consultar DNI Demo
   const applyDemoDni = (record: DemoDni, target: 'holder' | number) => {
@@ -484,6 +508,11 @@ function CheckoutContent() {
         setSubmitError(`Huésped ${i + 2}: ${cDocErr}`);
         return;
       }
+    }
+
+    if (duplicateDocError) {
+      setSubmitError(duplicateDocError);
+      return;
     }
 
     const taxCheck = evaluateTaxRegime({
@@ -845,12 +874,12 @@ function CheckoutContent() {
             )}
           </section>
 
-          {/* PASO 2: Datos del Titular + Validación +18 + Consultar DNI (Demo) */}
+          {/* PASO 2: Datos del Titular + Selector editable de huéspedes + Validación +18 + Consultar DNI (Demo) */}
           <section className="rounded-2xl border border-sand-200 bg-white p-6 shadow-sm">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="font-serif text-xl font-bold text-charcoal-900">
-                  2. Datos del Titular de la Reserva (Huésped 1 — +18)
+                  2. Huéspedes y Datos del Titular (Huésped 1 — +18)
                 </h2>
                 <p className="mt-0.5 text-xs text-charcoal-700">
                   Validación estricta de mayoría de edad por año, mes y día (zona horaria America/Lima).
@@ -864,6 +893,32 @@ function CheckoutContent() {
                 <SearchCheck className="h-4 w-4" />
                 Consultar DNI (Demo)
               </button>
+            </div>
+
+            {/* Selector editable de cantidad de adultos (+18) dentro del checkout */}
+            <div className="mt-4 flex flex-col gap-2 rounded-xl border border-olive-600/25 bg-olive-50/50 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-xs font-bold text-charcoal-900">
+                  Cantidad de huéspedes adultos (+18) en esta habitación
+                </p>
+                <p className="text-[11px] text-charcoal-700">
+                  Capacidad máxima: {room.maxCapacity}{' '}
+                  {room.maxCapacity === 1 ? 'adulto' : 'adultos'}. Si viajas solo, selecciona{' '}
+                  <strong>1 Adulto (+18)</strong> y no se solicitarán acompañantes.
+                </p>
+              </div>
+              <select
+                value={adultsCount}
+                onChange={(e) => setAdultsCount(Number(e.target.value))}
+                aria-label="Cantidad de huéspedes adultos"
+                className="rounded-xl border border-sand-300 bg-white px-3.5 py-2 text-sm font-semibold text-charcoal-900 focus:border-olive-600 focus:outline-none"
+              >
+                {Array.from({ length: room.maxCapacity }, (_, i) => i + 1).map((n) => (
+                  <option key={n} value={n}>
+                    {n} {n === 1 ? 'Adulto (+18)' : 'Adultos (+18)'}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Panel selector de los 3 DNIs simulados */}
@@ -1373,14 +1428,17 @@ function CheckoutContent() {
                 </div>
                 <div className="sm:col-span-2">
                   <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                    Nombre en la tarjeta *
+                    Nombre en la tarjeta (opcional si coincide con el titular)
                   </label>
                   <input
                     type="text"
                     value={cardHolder}
                     onChange={(e) => setCardHolder(e.target.value)}
-                    placeholder="Como figura en el plástico"
-                    required
+                    placeholder={
+                      holderFirstName || holderLastName
+                        ? `${holderFirstName} ${holderLastName}`.trim()
+                        : 'Como figura en el plástico'
+                    }
                     className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm"
                   />
                 </div>
@@ -1481,6 +1539,13 @@ function CheckoutContent() {
                 <span>
                   BLOQUEO ACTIVO (+18 / Ley N.° 30802): Se ha detectado al menos un huésped menor de 18 años. Tierra Viva Hoteles no admite menores de edad bajo ninguna circunstancia.
                 </span>
+              </div>
+            )}
+
+            {duplicateDocError && (
+              <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs font-semibold text-amber-900">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                <span>{duplicateDocError}</span>
               </div>
             )}
 

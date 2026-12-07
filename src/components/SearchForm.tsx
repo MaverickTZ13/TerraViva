@@ -31,7 +31,7 @@ export function SearchForm({
   initialLocation = 'all',
   initialCheckIn,
   initialCheckOut,
-  initialAdults = 2,
+  initialAdults = 1,
   compact = false,
   onSearch,
 }: SearchFormProps) {
