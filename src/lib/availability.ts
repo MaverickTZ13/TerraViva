@@ -1,4 +1,4 @@
-import { prisma } from './prisma';
+import { prisma } from '@/lib/prisma';
 
 /**
  * Dos rangos de fechas [checkInA, checkOutA) y [checkInB, checkOutB) se solapan si y solo si:
