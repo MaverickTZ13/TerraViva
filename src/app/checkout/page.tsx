@@ -1033,19 +1033,21 @@ function CheckoutContent() {
                   Validación estricta de mayoría de edad por año, mes y día (zona horaria America/Lima).
                 </p>
               </div>
-              <button
-                type="button"
-                disabled={lookingUpDniFor === 'holder'}
-                onClick={() => handleLookupDni('holder')}
-                className="inline-flex items-center gap-1.5 self-start rounded-xl border border-terracotta-500/40 bg-terracotta-50 px-3.5 py-2 text-xs font-bold text-terracotta-700 transition-colors hover:bg-terracotta-100 disabled:opacity-60"
-              >
-                {lookingUpDniFor === 'holder' ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <SearchCheck className="h-4 w-4" />
-                )}
-                Consultar DNI (RENIEC / Demo)
-              </button>
+              {taxStatus === 'RESIDENT' && holderDocType === 'DNI' && (
+                <button
+                  type="button"
+                  disabled={lookingUpDniFor === 'holder'}
+                  onClick={() => handleLookupDni('holder')}
+                  className="inline-flex items-center gap-1.5 self-start rounded-xl border border-terracotta-500/40 bg-terracotta-50 px-3.5 py-2 text-xs font-bold text-terracotta-700 transition-colors hover:bg-terracotta-100 disabled:opacity-60"
+                >
+                  {lookingUpDniFor === 'holder' ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <SearchCheck className="h-4 w-4" />
+                  )}
+                  Consultar DNI (RENIEC / Demo)
+                </button>
+              )}
             </div>
 
             {/* Selector editable de cantidad de adultos (+18) dentro del checkout */}
@@ -1074,44 +1076,50 @@ function CheckoutContent() {
               </select>
             </div>
 
-            {/* Panel selector de los 3 DNIs simulados */}
-            <div className="mt-3 rounded-xl border border-sand-200 bg-sand-50 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-700">
-                  Padrón Demo RENIEC (clic para autocompletar y probar bloqueo +18 en vivo):
-                </span>
-                {showDemoPickerFor === 'holder' && (
-                  <button
-                    type="button"
-                    onClick={() => setShowDemoPickerFor(null)}
-                    className="text-[11px] text-charcoal-700 underline"
-                  >
-                    Ocultar
-                  </button>
+            {/* Panel selector de los 3 DNIs simulados (solo visible cuando el documento es DNI) */}
+            {taxStatus === 'RESIDENT' && holderDocType === 'DNI' ? (
+              <div className="mt-3 rounded-xl border border-sand-200 bg-sand-50 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-700">
+                    Padrón Demo RENIEC (clic para autocompletar y probar bloqueo +18 en vivo):
+                  </span>
+                  {showDemoPickerFor === 'holder' && (
+                    <button
+                      type="button"
+                      onClick={() => setShowDemoPickerFor(null)}
+                      className="text-[11px] text-charcoal-700 underline"
+                    >
+                      Ocultar
+                    </button>
+                  )}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {demoDnis.map((d) => (
+                    <button
+                      key={d.dni}
+                      type="button"
+                      onClick={() => applyDemoDni(d, 'holder')}
+                      className={`rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors ${
+                        d.isAdult
+                          ? 'border-olive-600/30 bg-white text-charcoal-800 hover:bg-olive-50'
+                          : 'border-red-300 bg-red-50/80 text-red-800 hover:bg-red-100'
+                      }`}
+                    >
+                      <span className="font-mono font-bold">{d.dni}</span> — {d.firstName.split(' ')[0]}{' '}
+                      {d.lastName.split(' ')[0]}{' '}
+                      <span className="block text-[10px] opacity-80">{d.label}</span>
+                    </button>
+                  ))}
+                </div>
+                {dniLookupMsg && (
+                  <p className="mt-2 text-xs font-medium text-charcoal-800">{dniLookupMsg}</p>
                 )}
               </div>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {demoDnis.map((d) => (
-                  <button
-                    key={d.dni}
-                    type="button"
-                    onClick={() => applyDemoDni(d, 'holder')}
-                    className={`rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors ${
-                      d.isAdult
-                        ? 'border-olive-600/30 bg-white text-charcoal-800 hover:bg-olive-50'
-                        : 'border-red-300 bg-red-50/80 text-red-800 hover:bg-red-100'
-                    }`}
-                  >
-                    <span className="font-mono font-bold">{d.dni}</span> — {d.firstName.split(' ')[0]}{' '}
-                    {d.lastName.split(' ')[0]}{' '}
-                    <span className="block text-[10px] opacity-80">{d.label}</span>
-                  </button>
-                ))}
+            ) : (
+              <div className="mt-3 rounded-xl border border-sand-200 bg-sand-50 px-3.5 py-2.5 text-xs text-charcoal-700">
+                Para <strong>Carné de Extranjería</strong> o <strong>Pasaporte</strong>, ingresa los nombres, apellidos y fecha de nacimiento tal como figuran en tu documento físico (verificación obligatoria +18 en Recepción).
               </div>
-              {dniLookupMsg && (
-                <p className="mt-2 text-xs font-medium text-charcoal-800">{dniLookupMsg}</p>
-              )}
-            </div>
+            )}
 
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
@@ -1128,18 +1136,26 @@ function CheckoutContent() {
                 ) : (
                   <select
                     value={holderDocType}
-                    onChange={(e) => setHolderDocType(e.target.value as DocType)}
+                    onChange={(e) => {
+                      setHolderDocType(e.target.value as DocType);
+                      setDniLookupMsg('');
+                    }}
                     className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm focus:border-terracotta-500 focus:outline-none"
                   >
                     <option value="DNI">DNI (8 dígitos)</option>
                     <option value="CE">Carné de Extranjería (CE)</option>
+                    <option value="PASSPORT">Pasaporte</option>
                   </select>
                 )}
               </div>
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                  Número de {taxStatus === 'FOREIGN_TOURIST' ? 'Pasaporte' : holderDocType} *
+                  Número de{' '}
+                  {taxStatus === 'FOREIGN_TOURIST' || holderDocType === 'PASSPORT'
+                    ? 'Pasaporte'
+                    : holderDocType}{' '}
+                  *
                 </label>
                 <div className="flex gap-1.5">
                   <input
@@ -1147,8 +1163,8 @@ function CheckoutContent() {
                     value={holderDocNumber}
                     onChange={(e) => setHolderDocNumber(e.target.value)}
                     placeholder={
-                      taxStatus === 'FOREIGN_TOURIST'
-                        ? 'Ej. ES8923410A'
+                      taxStatus === 'FOREIGN_TOURIST' || holderDocType === 'PASSPORT'
+                        ? 'Ej. PE9081234 / ES8923410A'
                         : holderDocType === 'DNI'
                           ? '8 dígitos reales o demo'
                           : 'Ej. 001234567'

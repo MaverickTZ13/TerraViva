@@ -171,10 +171,10 @@ export function evaluateTaxRegime(params: {
 
   if (params.taxStatus === 'RESIDENT') {
     const docType = params.docType ?? 'DNI';
-    if (docType !== 'DNI' && docType !== 'CE') {
+    if (docType !== 'DNI' && docType !== 'CE' && docType !== 'PASSPORT') {
       return {
         valid: false,
-        error: 'Para residentes en Perú debe seleccionar DNI o Carné de Extranjería (CE).',
+        error: 'Debe seleccionar un tipo de documento válido: DNI, Carné de Extranjería (CE) o Pasaporte.',
         igvExempt: false,
         taxExemptionStatus: 'NOT_APPLICABLE',
         daysInPeru: null,
