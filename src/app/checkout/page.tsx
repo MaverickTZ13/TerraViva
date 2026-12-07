@@ -113,9 +113,15 @@ function CheckoutContent() {
   const [loadingRoom, setLoadingRoom] = useState(true);
   const [roomError, setRoomError] = useState('');
 
-  // Demo DNIs cargados del servidor
+  // Demo DNIs cargados del servidor + estado de consulta real RENIEC / SUNAT
   const [demoDnis, setDemoDnis] = useState<DemoDni[]>([]);
   const [showDemoPickerFor, setShowDemoPickerFor] = useState<'holder' | number | null>(null);
+  const [lookingUpDniFor, setLookingUpDniFor] = useState<'holder' | number | null>(null);
+  const [companionLookupMsg, setCompanionLookupMsg] = useState<Record<number, string>>({});
+  const [lookingUpRuc, setLookingUpRuc] = useState(false);
+  const [rucLookupMsg, setRucLookupMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(
+    null
+  );
 
   // Régimen tributario / migratorio
   const [taxStatus, setTaxStatus] = useState<TaxStatus>('RESIDENT');
@@ -385,7 +391,7 @@ function CheckoutContent() {
     return '';
   }, [taxStatus, holderDocType, holderDocNumber, companions]);
 
-  // Consultar DNI Demo
+  // Consultar DNI Demo (con fecha de nacimiento simulada para probar bloqueo +18)
   const applyDemoDni = (record: DemoDni, target: 'holder' | number) => {
     if (target === 'holder') {
       setTaxStatus('RESIDENT');
@@ -398,8 +404,8 @@ function CheckoutContent() {
       setCardHolder(`${record.firstName} ${record.lastName}`);
       setDniLookupMsg(
         record.isAdult
-          ? `DNI ${record.dni} cargado: ${record.firstName} ${record.lastName} (Mayor de edad verificado).`
-          : `DNI ${record.dni} cargado: ${record.firstName} ${record.lastName} — MENOR DE EDAD (${calculateAgeExact(record.birthDate, todayLima)} años). Reserva bloqueada por política +18.`
+          ? `DNI Demo ${record.dni} cargado: ${record.firstName} ${record.lastName} (Mayor de edad verificado).`
+          : `DNI Demo ${record.dni} cargado: ${record.firstName} ${record.lastName} — MENOR DE EDAD (${calculateAgeExact(record.birthDate, todayLima)} años). Reserva bloqueada por política +18.`
       );
     } else {
       setCompanions((prev) =>
@@ -417,28 +423,145 @@ function CheckoutContent() {
             : c
         )
       );
+      setCompanionLookupMsg((prev) => ({
+        ...prev,
+        [target]: `DNI Demo ${record.dni} cargado (${record.label}).`,
+      }));
     }
     setShowDemoPickerFor(null);
   };
 
-  const handleManualDemoDniLookup = async () => {
-    setDniLookupMsg('');
-    const clean = holderDocNumber.trim();
+  // Consulta real de DNI en RENIEC (vía APIsPeru en backend) para titular o acompañante
+  const handleLookupDni = async (target: 'holder' | number, rawDni?: string) => {
+    const clean = (
+      rawDni ??
+      (target === 'holder' ? holderDocNumber : companions[target]?.docNumber || '')
+    ).trim();
+
+    if (target === 'holder') {
+      setDniLookupMsg('');
+    } else {
+      setCompanionLookupMsg((prev) => ({ ...prev, [target]: '' }));
+    }
+
     if (!clean) {
-      setShowDemoPickerFor((cur) => (cur === 'holder' ? null : 'holder'));
+      if (target === 'holder') {
+        setDniLookupMsg('Ingresa un número de DNI de 8 dígitos para consultar en RENIEC o elige un DNI Demo.');
+        setShowDemoPickerFor('holder');
+      } else {
+        setCompanionLookupMsg((prev) => ({
+          ...prev,
+          [target]: 'Ingresa un DNI de 8 dígitos para consultar en RENIEC.',
+        }));
+      }
       return;
     }
+
+    setLookingUpDniFor(target);
     try {
       const res = await fetch(`/api/demo-dni?dni=${encodeURIComponent(clean)}`);
       const data = await res.json();
-      if (res.ok && data.record) {
-        applyDemoDni(data.record, 'holder');
+      if (!res.ok || !data.record) {
+        const errText = data.error || 'DNI no encontrado.';
+        if (target === 'holder') {
+          setDniLookupMsg(errText);
+        } else {
+          setCompanionLookupMsg((prev) => ({ ...prev, [target]: errText }));
+        }
+        return;
+      }
+
+      const rec = data.record as {
+        dni: string;
+        firstName: string;
+        lastName: string;
+        birthDate: string | null;
+        nationality: string;
+        birthDateProvided?: boolean;
+      };
+
+      if (target === 'holder') {
+        setTaxStatus('RESIDENT');
+        setHolderDocType('DNI');
+        setHolderDocNumber(rec.dni);
+        setHolderFirstName(rec.firstName);
+        setHolderLastName(rec.lastName);
+        setHolderNationality(rec.nationality || 'Perú');
+        setCardHolder(`${rec.firstName} ${rec.lastName}`);
+        if (rec.birthDate) {
+          setHolderBirthDate(rec.birthDate);
+          const age = calculateAgeExact(rec.birthDate, todayLima);
+          setDniLookupMsg(
+            age >= 18
+              ? `✓ DNI ${rec.dni} validado (${data.source === 'RENIEC_LIVE' ? 'RENIEC en vivo' : 'Demo'}): ${rec.firstName} ${rec.lastName} (${age} años).`
+              : `DNI ${rec.dni}: ${rec.firstName} ${rec.lastName} — MENOR DE EDAD (${age} años). Reserva bloqueada por política +18.`
+          );
+        } else {
+          setDniLookupMsg(
+            `✓ DNI ${rec.dni} validado en RENIEC: ${rec.firstName} ${rec.lastName}. Ingresa tu Fecha de Nacimiento para confirmar mayoría de edad (+18) — las APIs públicas no exponen fecha de nacimiento (Ley N.° 29733).`
+          );
+        }
       } else {
-        setDniLookupMsg(data.error || 'DNI no encontrado en padrón demo.');
-        setShowDemoPickerFor('holder');
+        setCompanions((prev) =>
+          prev.map((c, idx) =>
+            idx === target
+              ? {
+                  ...c,
+                  docType: 'DNI',
+                  docNumber: rec.dni,
+                  firstName: rec.firstName,
+                  lastName: rec.lastName,
+                  nationality: rec.nationality || 'Perú',
+                  ...(rec.birthDate ? { birthDate: rec.birthDate } : {}),
+                }
+              : c
+          )
+        );
+        setCompanionLookupMsg((prev) => ({
+          ...prev,
+          [target]: rec.birthDate
+            ? `✓ DNI ${rec.dni} validado: ${rec.firstName} ${rec.lastName}.`
+            : `✓ Validado en RENIEC: ${rec.firstName} ${rec.lastName}. Ingresa la Fecha de Nacimiento (+18).`,
+        }));
       }
     } catch {
-      setShowDemoPickerFor('holder');
+      const msg = 'Error de conexión al consultar RENIEC.';
+      if (target === 'holder') setDniLookupMsg(msg);
+      else setCompanionLookupMsg((prev) => ({ ...prev, [target]: msg }));
+    } finally {
+      setLookingUpDniFor(null);
+    }
+  };
+
+  // Consulta real de RUC en SUNAT (para Facturas)
+  const handleLookupRuc = async () => {
+    setRucLookupMsg(null);
+    const clean = ruc.trim();
+    if (!clean) {
+      setRucLookupMsg({ type: 'err', text: 'Ingresa un RUC de 11 dígitos (10 o 20).' });
+      return;
+    }
+    setLookingUpRuc(true);
+    try {
+      const res = await fetch(`/api/ruc?ruc=${encodeURIComponent(clean)}`);
+      const data = await res.json();
+      if (!res.ok || !data.record) {
+        setRucLookupMsg({ type: 'err', text: data.error || 'RUC no encontrado en SUNAT.' });
+      } else {
+        setBusinessName(data.record.businessName || '');
+        setFiscalAddress(data.record.fiscalAddress || '');
+        const statusMeta = [data.record.estado, data.record.condicion]
+          .filter(Boolean)
+          .join(' • ');
+        setRucLookupMsg({
+          type: 'ok',
+          text: `✓ RUC validado en SUNAT: ${data.record.businessName}${statusMeta ? ` (${statusMeta})` : ''}.`,
+        });
+      }
+    } catch {
+      setRucLookupMsg({ type: 'err', text: 'Error de conexión al consultar SUNAT.' });
+    } finally {
+      setLookingUpRuc(false);
     }
   };
 
@@ -776,47 +899,72 @@ function CheckoutContent() {
                 </div>
 
                 {voucherType === 'FACTURA' && (
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                        RUC (11 dígitos: 10 o 20) *
-                      </label>
-                      <input
-                        type="text"
-                        maxLength={11}
-                        value={ruc}
-                        onChange={(e) => setRuc(e.target.value.replace(/\D/g, ''))}
-                        placeholder="20548791234"
-                        required
-                        className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm focus:border-terracotta-500 focus:outline-none"
-                      />
+                  <div className="space-y-2.5">
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-charcoal-800">
+                          RUC (11 dígitos: 10 o 20) *
+                        </label>
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            maxLength={11}
+                            value={ruc}
+                            onChange={(e) => {
+                              setRuc(e.target.value.replace(/\D/g, ''));
+                              setRucLookupMsg(null);
+                            }}
+                            placeholder="20100047218"
+                            required
+                            className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm font-mono focus:border-terracotta-500 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={lookingUpRuc}
+                            onClick={handleLookupRuc}
+                            className="shrink-0 rounded-lg bg-charcoal-900 px-3 py-2 text-xs font-semibold text-white hover:bg-charcoal-800 disabled:opacity-50"
+                            title="Consultar Razón Social y Dirección Fiscal en SUNAT"
+                          >
+                            {lookingUpRuc ? '...' : 'SUNAT'}
+                          </button>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-charcoal-800">
+                          Razón Social *
+                        </label>
+                        <input
+                          type="text"
+                          value={businessName}
+                          onChange={(e) => setBusinessName(e.target.value)}
+                          placeholder="EMPRESA EJEMPLO S.A.C."
+                          required
+                          className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm focus:border-terracotta-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-charcoal-800">
+                          Dirección Fiscal *
+                        </label>
+                        <input
+                          type="text"
+                          value={fiscalAddress}
+                          onChange={(e) => setFiscalAddress(e.target.value)}
+                          placeholder="Av. Pardo 450, Miraflores"
+                          required
+                          className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm focus:border-terracotta-500 focus:outline-none"
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                        Razón Social *
-                      </label>
-                      <input
-                        type="text"
-                        value={businessName}
-                        onChange={(e) => setBusinessName(e.target.value)}
-                        placeholder="EMPRESA EJEMPLO S.A.C."
-                        required
-                        className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm focus:border-terracotta-500 focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                        Dirección Fiscal *
-                      </label>
-                      <input
-                        type="text"
-                        value={fiscalAddress}
-                        onChange={(e) => setFiscalAddress(e.target.value)}
-                        placeholder="Av. Pardo 450, Miraflores"
-                        required
-                        className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm focus:border-terracotta-500 focus:outline-none"
-                      />
-                    </div>
+                    {rucLookupMsg && (
+                      <p
+                        className={`text-xs font-semibold ${
+                          rucLookupMsg.type === 'ok' ? 'text-olive-700' : 'text-red-700'
+                        }`}
+                      >
+                        {rucLookupMsg.text}
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
@@ -887,11 +1035,16 @@ function CheckoutContent() {
               </div>
               <button
                 type="button"
-                onClick={handleManualDemoDniLookup}
-                className="inline-flex items-center gap-1.5 self-start rounded-xl border border-terracotta-500/40 bg-terracotta-50 px-3.5 py-2 text-xs font-bold text-terracotta-700 transition-colors hover:bg-terracotta-100"
+                disabled={lookingUpDniFor === 'holder'}
+                onClick={() => handleLookupDni('holder')}
+                className="inline-flex items-center gap-1.5 self-start rounded-xl border border-terracotta-500/40 bg-terracotta-50 px-3.5 py-2 text-xs font-bold text-terracotta-700 transition-colors hover:bg-terracotta-100 disabled:opacity-60"
               >
-                <SearchCheck className="h-4 w-4" />
-                Consultar DNI (Demo)
+                {lookingUpDniFor === 'holder' ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <SearchCheck className="h-4 w-4" />
+                )}
+                Consultar DNI (RENIEC / Demo)
               </button>
             </div>
 
@@ -988,20 +1141,33 @@ function CheckoutContent() {
                 <label className="mb-1 block text-xs font-semibold text-charcoal-800">
                   Número de {taxStatus === 'FOREIGN_TOURIST' ? 'Pasaporte' : holderDocType} *
                 </label>
-                <input
-                  type="text"
-                  value={holderDocNumber}
-                  onChange={(e) => setHolderDocNumber(e.target.value)}
-                  placeholder={
-                    taxStatus === 'FOREIGN_TOURIST'
-                      ? 'Ej. ES8923410A'
-                      : holderDocType === 'DNI'
-                        ? '8 dígitos (ej. 45821930)'
-                        : 'Ej. 001234567'
-                  }
-                  required
-                  className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm font-mono focus:border-terracotta-500 focus:outline-none"
-                />
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={holderDocNumber}
+                    onChange={(e) => setHolderDocNumber(e.target.value)}
+                    placeholder={
+                      taxStatus === 'FOREIGN_TOURIST'
+                        ? 'Ej. ES8923410A'
+                        : holderDocType === 'DNI'
+                          ? '8 dígitos reales o demo'
+                          : 'Ej. 001234567'
+                    }
+                    required
+                    className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm font-mono focus:border-terracotta-500 focus:outline-none"
+                  />
+                  {taxStatus === 'RESIDENT' && holderDocType === 'DNI' && (
+                    <button
+                      type="button"
+                      disabled={lookingUpDniFor === 'holder'}
+                      onClick={() => handleLookupDni('holder')}
+                      className="shrink-0 rounded-lg bg-olive-600 px-3 py-2 text-xs font-bold text-white hover:bg-olive-700 disabled:opacity-50"
+                      title="Validar DNI real en RENIEC y autocompletar nombres y apellidos"
+                    >
+                      {lookingUpDniFor === 'holder' ? '...' : 'RENIEC'}
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div>
@@ -1253,19 +1419,32 @@ function CheckoutContent() {
                           <label className="mb-1 block text-xs font-semibold text-charcoal-800">
                             Número de documento *
                           </label>
-                          <input
-                            type="text"
-                            value={comp.docNumber}
-                            onChange={(e) =>
-                              setCompanions((prev) =>
-                                prev.map((c, i) =>
-                                  i === idx ? { ...c, docNumber: e.target.value } : c
+                          <div className="flex gap-1.5">
+                            <input
+                              type="text"
+                              value={comp.docNumber}
+                              onChange={(e) =>
+                                setCompanions((prev) =>
+                                  prev.map((c, i) =>
+                                    i === idx ? { ...c, docNumber: e.target.value } : c
+                                  )
                                 )
-                              )
-                            }
-                            required
-                            className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm font-mono"
-                          />
+                              }
+                              required
+                              className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm font-mono"
+                            />
+                            {comp.docType === 'DNI' && (
+                              <button
+                                type="button"
+                                disabled={lookingUpDniFor === idx}
+                                onClick={() => handleLookupDni(idx, comp.docNumber)}
+                                className="shrink-0 rounded-lg bg-olive-600 px-2.5 py-2 text-[11px] font-bold text-white hover:bg-olive-700 disabled:opacity-50"
+                                title="Consultar DNI real en RENIEC"
+                              >
+                                {lookingUpDniFor === idx ? '...' : 'RENIEC'}
+                              </button>
+                            )}
+                          </div>
                         </div>
                         <div>
                           <label className="mb-1 block text-xs font-semibold text-charcoal-800">
@@ -1286,6 +1465,12 @@ function CheckoutContent() {
                           />
                         </div>
                       </div>
+
+                      {companionLookupMsg[idx] && (
+                        <p className="mt-2 text-xs font-medium text-charcoal-800">
+                          {companionLookupMsg[idx]}
+                        </p>
+                      )}
 
                       {compAge && (
                         <p
