@@ -14,7 +14,9 @@ import {
   CreditCard,
   ExternalLink,
   Loader2,
+  Lock,
   QrCode,
+  RotateCcw,
   SearchCheck,
   ShieldAlert,
   ShieldCheck,
@@ -82,6 +84,8 @@ interface CompanionForm {
   docNumber: string;
   nationality: string;
   birthDate: string;
+  reniecLocked?: boolean;
+  birthDateLocked?: boolean;
 }
 
 const FOREIGN_COUNTRIES = [
@@ -126,6 +130,8 @@ function CheckoutContent() {
   const [rucLookupMsg, setRucLookupMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null
   );
+  const [rucSunatLocked, setRucSunatLocked] = useState(false);
+  const [rucAddressLocked, setRucAddressLocked] = useState(false);
 
   // Régimen tributario / migratorio
   const [taxStatus, setTaxStatus] = useState<TaxStatus>('RESIDENT');
@@ -150,6 +156,8 @@ function CheckoutContent() {
   const [holderNationality, setHolderNationality] = useState('Perú');
   const [holderBirthDate, setHolderBirthDate] = useState('');
   const [dniLookupMsg, setDniLookupMsg] = useState('');
+  const [holderReniecLocked, setHolderReniecLocked] = useState(false);
+  const [holderBirthDateLocked, setHolderBirthDateLocked] = useState(false);
 
   // Acompañantes (cuando adultsCount >= 2)
   const [companions, setCompanions] = useState<CompanionForm[]>(() =>
@@ -258,9 +266,52 @@ function CheckoutContent() {
     }
   }, [roomId, checkIn, checkOut]);
 
+  const resetHolderReniec = () => {
+    setHolderReniecLocked(false);
+    setHolderBirthDateLocked(false);
+    setHolderDocNumber('');
+    setHolderFirstName('');
+    setHolderLastName('');
+    setHolderBirthDate('');
+    setHolderNationality('Perú');
+    setDniLookupMsg('');
+  };
+
+  const resetCompanionReniec = (idx: number) => {
+    setCompanions((prev) =>
+      prev.map((c, i) =>
+        i === idx
+          ? {
+              ...c,
+              docNumber: '',
+              firstName: '',
+              lastName: '',
+              birthDate: '',
+              nationality: 'Perú',
+              reniecLocked: false,
+              birthDateLocked: false,
+            }
+          : c
+      )
+    );
+    setCompanionLookupMsg((prev) => ({ ...prev, [idx]: '' }));
+  };
+
+  const resetRucSunat = () => {
+    setRucSunatLocked(false);
+    setRucAddressLocked(false);
+    setRuc('');
+    setBusinessName('');
+    setFiscalAddress('');
+    setRucLookupMsg(null);
+  };
+
   const handleTaxStatusChange = (next: TaxStatus) => {
     setTaxStatus(next);
     if (next === 'FOREIGN_TOURIST') {
+      if (holderReniecLocked) {
+        resetHolderReniec();
+      }
       setHolderDocType('PASSPORT');
       if (holderNationality === 'Perú') {
         setHolderNationality('España');
@@ -424,10 +475,12 @@ function CheckoutContent() {
       setHolderLastName(record.lastName);
       setHolderBirthDate(record.birthDate);
       setHolderNationality(record.nationality);
+      setHolderReniecLocked(true);
+      setHolderBirthDateLocked(Boolean(record.birthDate));
       setCardHolder(`${record.firstName} ${record.lastName}`);
       setDniLookupMsg(
         record.isAdult
-          ? `DNI Demo ${record.dni} cargado: ${record.firstName} ${record.lastName} (Mayor de edad verificado).`
+          ? `✓ DNI Demo ${record.dni} validado: ${record.firstName} ${record.lastName} (Mayor de edad — datos bloqueados contra edición).`
           : `DNI Demo ${record.dni} cargado: ${record.firstName} ${record.lastName} — MENOR DE EDAD (${calculateAgeExact(record.birthDate, todayLima)} años). Reserva bloqueada por política +18.`
       );
     } else {
@@ -442,13 +495,15 @@ function CheckoutContent() {
                 lastName: record.lastName,
                 birthDate: record.birthDate,
                 nationality: record.nationality,
+                reniecLocked: true,
+                birthDateLocked: Boolean(record.birthDate),
               }
             : c
         )
       );
       setCompanionLookupMsg((prev) => ({
         ...prev,
-        [target]: `DNI Demo ${record.dni} cargado (${record.label}).`,
+        [target]: `✓ DNI Demo ${record.dni} validado (${record.label}) — datos bloqueados contra edición.`,
       }));
     }
     setShowDemoPickerFor(null);
@@ -510,18 +565,20 @@ function CheckoutContent() {
         setHolderFirstName(rec.firstName);
         setHolderLastName(rec.lastName);
         setHolderNationality(rec.nationality || 'Perú');
+        setHolderReniecLocked(true);
+        setHolderBirthDateLocked(Boolean(rec.birthDate));
         setCardHolder(`${rec.firstName} ${rec.lastName}`);
         if (rec.birthDate) {
           setHolderBirthDate(rec.birthDate);
           const age = calculateAgeExact(rec.birthDate, todayLima);
           setDniLookupMsg(
             age >= 18
-              ? `✓ DNI ${rec.dni} validado (${data.source === 'RENIEC_LIVE' ? 'RENIEC en vivo' : 'Demo'}): ${rec.firstName} ${rec.lastName} (${age} años).`
+              ? `✓ DNI ${rec.dni} validado (${data.source === 'RENIEC_LIVE' ? 'RENIEC en vivo' : 'Demo'}): ${rec.firstName} ${rec.lastName} (${age} años). Datos bloqueados contra edición.`
               : `DNI ${rec.dni}: ${rec.firstName} ${rec.lastName} — MENOR DE EDAD (${age} años). Reserva bloqueada por política +18.`
           );
         } else {
           setDniLookupMsg(
-            `✓ DNI ${rec.dni} validado en RENIEC: ${rec.firstName} ${rec.lastName}. Ingresa tu Fecha de Nacimiento para confirmar mayoría de edad (+18) — las APIs públicas no exponen fecha de nacimiento (Ley N.° 29733).`
+            `✓ DNI ${rec.dni} validado en RENIEC: ${rec.firstName} ${rec.lastName} (datos bloqueados). Ingresa tu Fecha de Nacimiento para confirmar mayoría de edad (+18).`
           );
         }
       } else {
@@ -535,6 +592,8 @@ function CheckoutContent() {
                   firstName: rec.firstName,
                   lastName: rec.lastName,
                   nationality: rec.nationality || 'Perú',
+                  reniecLocked: true,
+                  birthDateLocked: Boolean(rec.birthDate),
                   ...(rec.birthDate ? { birthDate: rec.birthDate } : {}),
                 }
               : c
@@ -543,8 +602,8 @@ function CheckoutContent() {
         setCompanionLookupMsg((prev) => ({
           ...prev,
           [target]: rec.birthDate
-            ? `✓ DNI ${rec.dni} validado: ${rec.firstName} ${rec.lastName}.`
-            : `✓ Validado en RENIEC: ${rec.firstName} ${rec.lastName}. Ingresa la Fecha de Nacimiento (+18).`,
+            ? `✓ DNI ${rec.dni} validado: ${rec.firstName} ${rec.lastName} (datos bloqueados).`
+            : `✓ Validado en RENIEC: ${rec.firstName} ${rec.lastName} (datos bloqueados). Ingresa la Fecha de Nacimiento (+18).`,
         }));
       }
     } catch {
@@ -571,14 +630,18 @@ function CheckoutContent() {
       if (!res.ok || !data.record) {
         setRucLookupMsg({ type: 'err', text: data.error || 'RUC no encontrado en SUNAT.' });
       } else {
-        setBusinessName(data.record.businessName || '');
-        setFiscalAddress(data.record.fiscalAddress || '');
+        const bName = String(data.record.businessName || '').trim();
+        const fAddr = String(data.record.fiscalAddress || '').trim();
+        setBusinessName(bName);
+        setFiscalAddress(fAddr);
+        setRucSunatLocked(Boolean(bName));
+        setRucAddressLocked(Boolean(fAddr));
         const statusMeta = [data.record.estado, data.record.condicion]
           .filter(Boolean)
           .join(' • ');
         setRucLookupMsg({
           type: 'ok',
-          text: `✓ RUC validado en SUNAT: ${data.record.businessName}${statusMeta ? ` (${statusMeta})` : ''}.`,
+          text: `✓ RUC validado en SUNAT: ${bName}${statusMeta ? ` (${statusMeta})` : ''} — datos oficiales bloqueados.`,
         });
       }
     } catch {
@@ -1018,49 +1081,91 @@ function CheckoutContent() {
                             type="text"
                             maxLength={11}
                             value={ruc}
+                            readOnly={rucSunatLocked}
                             onChange={(e) => {
+                              if (rucSunatLocked) return;
                               setRuc(e.target.value.replace(/\D/g, ''));
                               setRucLookupMsg(null);
                             }}
                             placeholder="20100047218"
                             required
-                            className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm font-mono focus:border-terracotta-500 focus:outline-none"
+                            className={`w-full rounded-lg border px-3 py-2 text-sm font-mono focus:outline-none ${
+                              rucSunatLocked
+                                ? 'cursor-not-allowed border-olive-600/30 bg-sand-100 text-charcoal-800'
+                                : 'border-sand-300 bg-white focus:border-terracotta-500'
+                            }`}
                           />
-                          <button
-                            type="button"
-                            disabled={lookingUpRuc}
-                            onClick={handleLookupRuc}
-                            className="shrink-0 rounded-lg bg-charcoal-900 px-3 py-2 text-xs font-semibold text-white hover:bg-charcoal-800 disabled:opacity-50"
-                            title="Consultar Razón Social y Dirección Fiscal en SUNAT"
-                          >
-                            {lookingUpRuc ? '...' : 'SUNAT'}
-                          </button>
+                          {rucSunatLocked ? (
+                            <button
+                              type="button"
+                              onClick={resetRucSunat}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sand-300 bg-white px-2.5 py-2 text-xs font-semibold text-charcoal-800 hover:bg-sand-100"
+                              title="Limpiar y consultar otro RUC"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              Cambiar
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={lookingUpRuc}
+                              onClick={handleLookupRuc}
+                              className="shrink-0 rounded-lg bg-charcoal-900 px-3 py-2 text-xs font-semibold text-white hover:bg-charcoal-800 disabled:opacity-50"
+                              title="Consultar Razón Social y Dirección Fiscal en SUNAT"
+                            >
+                              {lookingUpRuc ? '...' : 'SUNAT'}
+                            </button>
+                          )}
                         </div>
                       </div>
                       <div>
-                        <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                          Razón Social *
+                        <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-charcoal-800">
+                          <span>Razón Social *</span>
+                          {rucSunatLocked && (
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-olive-700">
+                              <Lock className="h-3 w-3" /> SUNAT
+                            </span>
+                          )}
                         </label>
                         <input
                           type="text"
                           value={businessName}
-                          onChange={(e) => setBusinessName(e.target.value)}
+                          readOnly={rucSunatLocked}
+                          onChange={(e) => {
+                            if (!rucSunatLocked) setBusinessName(e.target.value);
+                          }}
                           placeholder="EMPRESA EJEMPLO S.A.C."
                           required
-                          className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm focus:border-terracotta-500 focus:outline-none"
+                          className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
+                            rucSunatLocked
+                              ? 'cursor-not-allowed border-olive-600/30 bg-sand-100 font-medium text-charcoal-800'
+                              : 'border-sand-300 bg-white focus:border-terracotta-500'
+                          }`}
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                          Dirección Fiscal *
+                        <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-charcoal-800">
+                          <span>Dirección Fiscal *</span>
+                          {rucAddressLocked && (
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-olive-700">
+                              <Lock className="h-3 w-3" /> SUNAT
+                            </span>
+                          )}
                         </label>
                         <input
                           type="text"
                           value={fiscalAddress}
-                          onChange={(e) => setFiscalAddress(e.target.value)}
+                          readOnly={rucAddressLocked}
+                          onChange={(e) => {
+                            if (!rucAddressLocked) setFiscalAddress(e.target.value);
+                          }}
                           placeholder="Av. Pardo 450, Miraflores"
                           required
-                          className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm focus:border-terracotta-500 focus:outline-none"
+                          className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
+                            rucAddressLocked
+                              ? 'cursor-not-allowed border-olive-600/30 bg-sand-100 text-charcoal-800'
+                              : 'border-sand-300 bg-white focus:border-terracotta-500'
+                          }`}
                         />
                       </div>
                     </div>
@@ -1142,19 +1247,30 @@ function CheckoutContent() {
                 </p>
               </div>
               {taxStatus === 'RESIDENT' && holderDocType === 'DNI' && (
-                <button
-                  type="button"
-                  disabled={lookingUpDniFor === 'holder'}
-                  onClick={() => handleLookupDni('holder')}
-                  className="inline-flex items-center gap-1.5 self-start rounded-xl border border-terracotta-500/40 bg-terracotta-50 px-3.5 py-2 text-xs font-bold text-terracotta-700 transition-colors hover:bg-terracotta-100 disabled:opacity-60"
-                >
-                  {lookingUpDniFor === 'holder' ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <SearchCheck className="h-4 w-4" />
-                  )}
-                  Consultar DNI (RENIEC / Demo)
-                </button>
+                holderReniecLocked ? (
+                  <button
+                    type="button"
+                    onClick={resetHolderReniec}
+                    className="inline-flex items-center gap-1.5 self-start rounded-xl border border-sand-300 bg-sand-50 px-3.5 py-2 text-xs font-bold text-charcoal-800 transition-colors hover:bg-sand-100"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Cambiar DNI / Limpiar datos RENIEC
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={lookingUpDniFor === 'holder'}
+                    onClick={() => handleLookupDni('holder')}
+                    className="inline-flex items-center gap-1.5 self-start rounded-xl border border-terracotta-500/40 bg-terracotta-50 px-3.5 py-2 text-xs font-bold text-terracotta-700 transition-colors hover:bg-terracotta-100 disabled:opacity-60"
+                  >
+                    {lookingUpDniFor === 'holder' ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <SearchCheck className="h-4 w-4" />
+                    )}
+                    Consultar DNI (RENIEC / Demo)
+                  </button>
+                )
               )}
             </div>
 
@@ -1231,8 +1347,13 @@ function CheckoutContent() {
 
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                  Tipo de documento *
+                <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-charcoal-800">
+                  <span>Tipo de documento *</span>
+                  {holderReniecLocked && (
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-olive-700">
+                      <Lock className="h-3 w-3" /> RENIEC
+                    </span>
+                  )}
                 </label>
                 {taxStatus === 'FOREIGN_TOURIST' ? (
                   <input
@@ -1244,11 +1365,17 @@ function CheckoutContent() {
                 ) : (
                   <select
                     value={holderDocType}
+                    disabled={holderReniecLocked}
                     onChange={(e) => {
+                      if (holderReniecLocked) return;
                       setHolderDocType(e.target.value as DocType);
                       setDniLookupMsg('');
                     }}
-                    className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm focus:border-terracotta-500 focus:outline-none"
+                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
+                      holderReniecLocked
+                        ? 'cursor-not-allowed border-olive-600/30 bg-sand-100 font-semibold text-charcoal-800'
+                        : 'border-sand-300 bg-white focus:border-terracotta-500'
+                    }`}
                   >
                     <option value="DNI">DNI (8 dígitos)</option>
                     <option value="CE">Carné de Extranjería (CE)</option>
@@ -1258,22 +1385,32 @@ function CheckoutContent() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                  Número de{' '}
-                  {taxStatus === 'FOREIGN_TOURIST' || holderDocType === 'PASSPORT'
-                    ? 'Pasaporte'
-                    : holderDocType}{' '}
-                  {holderDocOptional ? (
-                    <span className="font-normal text-olive-700">(opcional — Boleta Simple ≤ S/ 700)</span>
-                  ) : (
-                    '*'
+                <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-charcoal-800">
+                  <span>
+                    Número de{' '}
+                    {taxStatus === 'FOREIGN_TOURIST' || holderDocType === 'PASSPORT'
+                      ? 'Pasaporte'
+                      : holderDocType}{' '}
+                    {holderDocOptional ? (
+                      <span className="font-normal text-olive-700">(opcional — Boleta Simple ≤ S/ 700)</span>
+                    ) : (
+                      '*'
+                    )}
+                  </span>
+                  {holderReniecLocked && (
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-olive-700">
+                      <Lock className="h-3 w-3" /> Validado
+                    </span>
                   )}
                 </label>
                 <div className="flex gap-1.5">
                   <input
                     type="text"
                     value={holderDocNumber}
-                    onChange={(e) => setHolderDocNumber(e.target.value)}
+                    readOnly={holderReniecLocked}
+                    onChange={(e) => {
+                      if (!holderReniecLocked) setHolderDocNumber(e.target.value);
+                    }}
                     placeholder={
                       taxStatus === 'FOREIGN_TOURIST' || holderDocType === 'PASSPORT'
                         ? 'Ej. PE9081234 / ES8923410A'
@@ -1284,62 +1421,113 @@ function CheckoutContent() {
                           : 'Ej. 001234567'
                     }
                     required={!holderDocOptional}
-                    className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm font-mono focus:border-terracotta-500 focus:outline-none"
+                    className={`w-full rounded-lg border px-3 py-2 text-sm font-mono focus:outline-none ${
+                      holderReniecLocked
+                        ? 'cursor-not-allowed border-olive-600/30 bg-sand-100 font-semibold text-charcoal-800'
+                        : 'border-sand-300 bg-white focus:border-terracotta-500'
+                    }`}
                   />
                   {taxStatus === 'RESIDENT' && holderDocType === 'DNI' && (
-                    <button
-                      type="button"
-                      disabled={lookingUpDniFor === 'holder'}
-                      onClick={() => handleLookupDni('holder')}
-                      className="shrink-0 rounded-lg bg-olive-600 px-3 py-2 text-xs font-bold text-white hover:bg-olive-700 disabled:opacity-50"
-                      title="Validar DNI real en RENIEC y autocompletar nombres y apellidos"
-                    >
-                      {lookingUpDniFor === 'holder' ? '...' : 'RENIEC'}
-                    </button>
+                    holderReniecLocked ? (
+                      <button
+                        type="button"
+                        onClick={resetHolderReniec}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sand-300 bg-white px-2.5 py-2 text-xs font-semibold text-charcoal-800 hover:bg-sand-100"
+                        title="Limpiar y consultar otro DNI"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Cambiar
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={lookingUpDniFor === 'holder'}
+                        onClick={() => handleLookupDni('holder')}
+                        className="shrink-0 rounded-lg bg-olive-600 px-3 py-2 text-xs font-bold text-white hover:bg-olive-700 disabled:opacity-50"
+                        title="Validar DNI real en RENIEC y autocompletar nombres y apellidos"
+                      >
+                        {lookingUpDniFor === 'holder' ? '...' : 'RENIEC'}
+                      </button>
+                    )
                   )}
                 </div>
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                  Nombres *
+                <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-charcoal-800">
+                  <span>Nombres *</span>
+                  {holderReniecLocked && (
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-olive-700">
+                      <Lock className="h-3 w-3" /> RENIEC (no modificable)
+                    </span>
+                  )}
                 </label>
                 <input
                   type="text"
                   value={holderFirstName}
-                  onChange={(e) => setHolderFirstName(e.target.value)}
+                  readOnly={holderReniecLocked}
+                  onChange={(e) => {
+                    if (!holderReniecLocked) setHolderFirstName(e.target.value);
+                  }}
                   required
-                  className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm focus:border-terracotta-500 focus:outline-none"
+                  className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
+                    holderReniecLocked
+                      ? 'cursor-not-allowed border-olive-600/30 bg-sand-100 font-medium text-charcoal-800'
+                      : 'border-sand-300 bg-white focus:border-terracotta-500'
+                  }`}
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                  Apellidos *
+                <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-charcoal-800">
+                  <span>Apellidos *</span>
+                  {holderReniecLocked && (
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-olive-700">
+                      <Lock className="h-3 w-3" /> RENIEC (no modificable)
+                    </span>
+                  )}
                 </label>
                 <input
                   type="text"
                   value={holderLastName}
-                  onChange={(e) => setHolderLastName(e.target.value)}
+                  readOnly={holderReniecLocked}
+                  onChange={(e) => {
+                    if (!holderReniecLocked) setHolderLastName(e.target.value);
+                  }}
                   required
-                  className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm focus:border-terracotta-500 focus:outline-none"
+                  className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
+                    holderReniecLocked
+                      ? 'cursor-not-allowed border-olive-600/30 bg-sand-100 font-medium text-charcoal-800'
+                      : 'border-sand-300 bg-white focus:border-terracotta-500'
+                  }`}
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                  Fecha de Nacimiento (obligatoria +18) *
+                <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-charcoal-800">
+                  <span>Fecha de Nacimiento (obligatoria +18) *</span>
+                  {holderBirthDateLocked && (
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-olive-700">
+                      <Lock className="h-3 w-3" /> RENIEC
+                    </span>
+                  )}
                 </label>
                 <input
                   type="date"
                   max={todayLima}
                   value={holderBirthDate}
-                  onChange={(e) => setHolderBirthDate(e.target.value)}
+                  readOnly={holderBirthDateLocked}
+                  disabled={holderBirthDateLocked}
+                  onChange={(e) => {
+                    if (!holderBirthDateLocked) setHolderBirthDate(e.target.value);
+                  }}
                   required
                   className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
                     holderAgeCheck && !holderAgeCheck.valid
                       ? 'border-red-500 bg-red-50 text-red-900'
-                      : 'border-sand-300 bg-white focus:border-terracotta-500'
+                      : holderBirthDateLocked
+                        ? 'cursor-not-allowed border-olive-600/30 bg-sand-100 text-charcoal-800'
+                        : 'border-sand-300 bg-white focus:border-terracotta-500'
                   }`}
                 />
                 {holderAgeCheck && (
@@ -1356,8 +1544,13 @@ function CheckoutContent() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                  País de Nacionalidad *
+                <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-charcoal-800">
+                  <span>País de Nacionalidad *</span>
+                  {holderReniecLocked && (
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-olive-700">
+                      <Lock className="h-3 w-3" /> RENIEC
+                    </span>
+                  )}
                 </label>
                 {taxStatus === 'FOREIGN_TOURIST' ? (
                   <select
@@ -1376,9 +1569,16 @@ function CheckoutContent() {
                   <input
                     type="text"
                     value={holderNationality}
-                    onChange={(e) => setHolderNationality(e.target.value)}
+                    readOnly={holderReniecLocked}
+                    onChange={(e) => {
+                      if (!holderReniecLocked) setHolderNationality(e.target.value);
+                    }}
                     required
-                    className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm focus:border-terracotta-500 focus:outline-none"
+                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
+                      holderReniecLocked
+                        ? 'cursor-not-allowed border-olive-600/30 bg-sand-100 text-charcoal-800'
+                        : 'border-sand-300 bg-white focus:border-terracotta-500'
+                    }`}
                   />
                 )}
               </div>
@@ -1465,80 +1665,123 @@ function CheckoutContent() {
 
                       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         <div>
-                          <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                            Nombres *
+                          <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-charcoal-800">
+                            <span>Nombres *</span>
+                            {comp.reniecLocked && (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-olive-700">
+                                <Lock className="h-3 w-3" /> RENIEC
+                              </span>
+                            )}
                           </label>
                           <input
                             type="text"
                             value={comp.firstName}
-                            onChange={(e) =>
+                            readOnly={Boolean(comp.reniecLocked)}
+                            onChange={(e) => {
+                              if (comp.reniecLocked) return;
                               setCompanions((prev) =>
                                 prev.map((c, i) =>
                                   i === idx ? { ...c, firstName: e.target.value } : c
                                 )
-                              )
-                            }
-                            required
-                            className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                            Apellidos *
-                          </label>
-                          <input
-                            type="text"
-                            value={comp.lastName}
-                            onChange={(e) =>
-                              setCompanions((prev) =>
-                                prev.map((c, i) =>
-                                  i === idx ? { ...c, lastName: e.target.value } : c
-                                )
-                              )
-                            }
-                            required
-                            className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                            Fecha de Nacimiento (+18) *
-                          </label>
-                          <input
-                            type="date"
-                            max={todayLima}
-                            value={comp.birthDate}
-                            onChange={(e) =>
-                              setCompanions((prev) =>
-                                prev.map((c, i) =>
-                                  i === idx ? { ...c, birthDate: e.target.value } : c
-                                )
-                              )
-                            }
+                              );
+                            }}
                             required
                             className={`w-full rounded-lg border px-3 py-2 text-sm ${
-                              compAge && !compAge.valid
-                                ? 'border-red-500 bg-red-50 text-red-900'
+                              comp.reniecLocked
+                                ? 'cursor-not-allowed border-olive-600/30 bg-sand-100 font-medium text-charcoal-800'
                                 : 'border-sand-300 bg-white'
                             }`}
                           />
                         </div>
                         <div>
-                          <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                            Tipo de documento *
+                          <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-charcoal-800">
+                            <span>Apellidos *</span>
+                            {comp.reniecLocked && (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-olive-700">
+                                <Lock className="h-3 w-3" /> RENIEC
+                              </span>
+                            )}
+                          </label>
+                          <input
+                            type="text"
+                            value={comp.lastName}
+                            readOnly={Boolean(comp.reniecLocked)}
+                            onChange={(e) => {
+                              if (comp.reniecLocked) return;
+                              setCompanions((prev) =>
+                                prev.map((c, i) =>
+                                  i === idx ? { ...c, lastName: e.target.value } : c
+                                )
+                              );
+                            }}
+                            required
+                            className={`w-full rounded-lg border px-3 py-2 text-sm ${
+                              comp.reniecLocked
+                                ? 'cursor-not-allowed border-olive-600/30 bg-sand-100 font-medium text-charcoal-800'
+                                : 'border-sand-300 bg-white'
+                            }`}
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-charcoal-800">
+                            <span>Fecha de Nacimiento (+18) *</span>
+                            {comp.birthDateLocked && (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-olive-700">
+                                <Lock className="h-3 w-3" /> RENIEC
+                              </span>
+                            )}
+                          </label>
+                          <input
+                            type="date"
+                            max={todayLima}
+                            value={comp.birthDate}
+                            readOnly={Boolean(comp.birthDateLocked)}
+                            disabled={Boolean(comp.birthDateLocked)}
+                            onChange={(e) => {
+                              if (comp.birthDateLocked) return;
+                              setCompanions((prev) =>
+                                prev.map((c, i) =>
+                                  i === idx ? { ...c, birthDate: e.target.value } : c
+                                )
+                              );
+                            }}
+                            required
+                            className={`w-full rounded-lg border px-3 py-2 text-sm ${
+                              compAge && !compAge.valid
+                                ? 'border-red-500 bg-red-50 text-red-900'
+                                : comp.birthDateLocked
+                                  ? 'cursor-not-allowed border-olive-600/30 bg-sand-100 text-charcoal-800'
+                                  : 'border-sand-300 bg-white'
+                            }`}
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-charcoal-800">
+                            <span>Tipo de documento *</span>
+                            {comp.reniecLocked && (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-olive-700">
+                                <Lock className="h-3 w-3" /> RENIEC
+                              </span>
+                            )}
                           </label>
                           <select
                             value={comp.docType}
-                            onChange={(e) =>
+                            disabled={Boolean(comp.reniecLocked)}
+                            onChange={(e) => {
+                              if (comp.reniecLocked) return;
                               setCompanions((prev) =>
                                 prev.map((c, i) =>
                                   i === idx
                                     ? { ...c, docType: e.target.value as DocType }
                                     : c
                                 )
-                              )
-                            }
-                            className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm"
+                              );
+                            }}
+                            className={`w-full rounded-lg border px-3 py-2 text-sm ${
+                              comp.reniecLocked
+                                ? 'cursor-not-allowed border-olive-600/30 bg-sand-100 font-semibold text-charcoal-800'
+                                : 'border-sand-300 bg-white'
+                            }`}
                           >
                             <option value="DNI">DNI</option>
                             <option value="CE">Carné de Extranjería</option>
@@ -1546,52 +1789,86 @@ function CheckoutContent() {
                           </select>
                         </div>
                         <div>
-                          <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                            Número de documento *
+                          <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-charcoal-800">
+                            <span>Número de documento *</span>
+                            {comp.reniecLocked && (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-olive-700">
+                                <Lock className="h-3 w-3" /> Validado
+                              </span>
+                            )}
                           </label>
                           <div className="flex gap-1.5">
                             <input
                               type="text"
                               value={comp.docNumber}
-                              onChange={(e) =>
+                              readOnly={Boolean(comp.reniecLocked)}
+                              onChange={(e) => {
+                                if (comp.reniecLocked) return;
                                 setCompanions((prev) =>
                                   prev.map((c, i) =>
                                     i === idx ? { ...c, docNumber: e.target.value } : c
                                   )
-                                )
-                              }
+                                );
+                              }}
                               required
-                              className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm font-mono"
+                              className={`w-full rounded-lg border px-3 py-2 text-sm font-mono ${
+                                comp.reniecLocked
+                                  ? 'cursor-not-allowed border-olive-600/30 bg-sand-100 font-semibold text-charcoal-800'
+                                  : 'border-sand-300 bg-white'
+                              }`}
                             />
                             {comp.docType === 'DNI' && (
-                              <button
-                                type="button"
-                                disabled={lookingUpDniFor === idx}
-                                onClick={() => handleLookupDni(idx, comp.docNumber)}
-                                className="shrink-0 rounded-lg bg-olive-600 px-2.5 py-2 text-[11px] font-bold text-white hover:bg-olive-700 disabled:opacity-50"
-                                title="Consultar DNI real en RENIEC"
-                              >
-                                {lookingUpDniFor === idx ? '...' : 'RENIEC'}
-                              </button>
+                              comp.reniecLocked ? (
+                                <button
+                                  type="button"
+                                  onClick={() => resetCompanionReniec(idx)}
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sand-300 bg-white px-2.5 py-2 text-[11px] font-semibold text-charcoal-800 hover:bg-sand-100"
+                                  title="Limpiar y consultar otro DNI"
+                                >
+                                  <RotateCcw className="h-3 w-3" />
+                                  Cambiar
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={lookingUpDniFor === idx}
+                                  onClick={() => handleLookupDni(idx, comp.docNumber)}
+                                  className="shrink-0 rounded-lg bg-olive-600 px-2.5 py-2 text-[11px] font-bold text-white hover:bg-olive-700 disabled:opacity-50"
+                                  title="Consultar DNI real en RENIEC"
+                                >
+                                  {lookingUpDniFor === idx ? '...' : 'RENIEC'}
+                                </button>
+                              )
                             )}
                           </div>
                         </div>
                         <div>
-                          <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                            Nacionalidad *
+                          <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-charcoal-800">
+                            <span>Nacionalidad *</span>
+                            {comp.reniecLocked && (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-olive-700">
+                                <Lock className="h-3 w-3" /> RENIEC
+                              </span>
+                            )}
                           </label>
                           <input
                             type="text"
                             value={comp.nationality}
-                            onChange={(e) =>
+                            readOnly={Boolean(comp.reniecLocked)}
+                            onChange={(e) => {
+                              if (comp.reniecLocked) return;
                               setCompanions((prev) =>
                                 prev.map((c, i) =>
                                   i === idx ? { ...c, nationality: e.target.value } : c
                                 )
-                              )
-                            }
+                              );
+                            }}
                             required
-                            className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm"
+                            className={`w-full rounded-lg border px-3 py-2 text-sm ${
+                              comp.reniecLocked
+                                ? 'cursor-not-allowed border-olive-600/30 bg-sand-100 text-charcoal-800'
+                                : 'border-sand-300 bg-white'
+                            }`}
                           />
                         </div>
                       </div>
