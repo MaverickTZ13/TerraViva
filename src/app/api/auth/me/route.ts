@@ -13,6 +13,9 @@ export async function GET() {
       email: session.email,
       name: session.name,
       role: session.role,
+      locationId: session.locationId,
+      locationSlug: session.locationSlug,
+      locationName: session.locationName,
     },
   });
 }

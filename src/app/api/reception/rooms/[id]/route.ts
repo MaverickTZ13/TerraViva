@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getStaffSession } from '@/lib/auth';
+import { getStaffSession, isAdminSession } from '@/lib/auth';
 
 const VALID_STATUSES = new Set(['AVAILABLE', 'RESERVED', 'OCCUPIED', 'CLEANING']);
 
@@ -22,6 +22,26 @@ export async function PATCH(
       return NextResponse.json(
         { error: 'Estado de habitación inválido.' },
         { status: 400 }
+      );
+    }
+
+    const existingRoom = await prisma.room.findUnique({
+      where: { id },
+      select: { id: true, locationId: true },
+    });
+
+    if (!existingRoom) {
+      return NextResponse.json({ error: 'Habitación no encontrada.' }, { status: 404 });
+    }
+
+    // Aislamiento RBAC por sede
+    if (!isAdminSession(session) && existingRoom.locationId !== session.locationId) {
+      return NextResponse.json(
+        {
+          error:
+            'Acceso denegado: esta habitación pertenece a otra sede y no puede ser modificada desde tu panel.',
+        },
+        { status: 403 }
       );
     }
 

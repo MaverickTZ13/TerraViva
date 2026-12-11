@@ -17,21 +17,11 @@ async function main() {
   await prisma.guest.deleteMany();
   await prisma.reservation.deleteMany();
   await prisma.room.deleteMany();
+  await prisma.staffUser.deleteMany();
   await prisma.location.deleteMany();
   await prisma.complaint.deleteMany();
-  await prisma.staffUser.deleteMany();
 
-  // 1. Usuario de Recepción
-  await prisma.staffUser.create({
-    data: {
-      email: 'recepcion@tierraviva.pe',
-      name: 'Sofía Quispe — Jefa de Recepción',
-      role: 'RECEPCION',
-      passwordHash: hashPassword('TierraViva2026!'),
-    },
-  });
-
-  // 2. Las 4 Sedes oficiales
+  // 1. Las 4 Sedes oficiales
   const locationsData = [
     {
       slug: 'trujillo',
@@ -84,6 +74,54 @@ async function main() {
     const created = await prisma.location.create({ data: loc });
     createdLocations[loc.slug] = { id: created.id, name: created.name };
   }
+
+  // 2. Usuarios del Panel: 1 Administrador General único + 4 Recepcionistas (uno por sede)
+  await prisma.staffUser.createMany({
+    data: [
+      {
+        email: 'admin@tierraviva.pe',
+        name: 'Carlos Mendoza — Administrador General',
+        role: 'ADMIN',
+        locationId: null,
+        passwordHash: hashPassword('AdminViva2026!'),
+      },
+      {
+        email: 'recepcion.lima@tierraviva.pe',
+        name: 'Sofía Quispe — Recepción Lima Miraflores',
+        role: 'RECEPCION',
+        locationId: createdLocations['lima-miraflores'].id,
+        passwordHash: hashPassword('LimaViva2026!'),
+      },
+      {
+        email: 'recepcion.cusco@tierraviva.pe',
+        name: 'Mateo Huamán — Recepción Cusco Centro',
+        role: 'RECEPCION',
+        locationId: createdLocations['cusco-centro'].id,
+        passwordHash: hashPassword('CuscoViva2026!'),
+      },
+      {
+        email: 'recepcion.arequipa@tierraviva.pe',
+        name: 'Lucía Paredes — Recepción Arequipa',
+        role: 'RECEPCION',
+        locationId: createdLocations['arequipa'].id,
+        passwordHash: hashPassword('ArequipaViva2026!'),
+      },
+      {
+        email: 'recepcion.trujillo@tierraviva.pe',
+        name: 'Diego Rojas — Recepción Trujillo',
+        role: 'RECEPCION',
+        locationId: createdLocations['trujillo'].id,
+        passwordHash: hashPassword('TrujilloViva2026!'),
+      },
+      {
+        email: 'recepcion@tierraviva.pe',
+        name: 'Sofía Quispe — Recepción Lima Miraflores',
+        role: 'RECEPCION',
+        locationId: createdLocations['lima-miraflores'].id,
+        passwordHash: hashPassword('TierraViva2026!'),
+      },
+    ],
+  });
 
   // 3. 80 Habitaciones (20 por sede: 5 pisos x 4 habitaciones por piso: 101-104 ... 501-504)
   const roomTemplatesByCategory: Record<

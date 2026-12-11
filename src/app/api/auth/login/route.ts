@@ -15,19 +15,30 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const user = await prisma.staffUser.findUnique({ where: { email } });
+    const user = await prisma.staffUser.findUnique({
+      where: { email },
+      include: { location: true },
+    });
+
     if (!user || user.passwordHash !== hashPassword(password)) {
       return NextResponse.json(
-        { error: 'Credenciales inválidas. Verifique el correo y contraseña de Recepción.' },
+        { error: 'Credenciales inválidas. Verifique el correo y contraseña de acceso.' },
         { status: 401 }
       );
     }
+
+    const locationId = user.role === 'ADMIN' ? null : user.locationId ?? null;
+    const locationSlug = user.role === 'ADMIN' ? null : user.location?.slug ?? null;
+    const locationName = user.role === 'ADMIN' ? null : user.location?.name ?? null;
 
     const token = signSessionToken({
       userId: user.id,
       email: user.email,
       name: user.name,
       role: user.role,
+      locationId,
+      locationSlug,
+      locationName,
     });
 
     const response = NextResponse.json({
@@ -36,6 +47,9 @@ export async function POST(request: NextRequest) {
         email: user.email,
         name: user.name,
         role: user.role,
+        locationId,
+        locationSlug,
+        locationName,
       },
     });
 

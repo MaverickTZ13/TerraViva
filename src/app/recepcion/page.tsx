@@ -8,9 +8,11 @@ import {
   Banknote,
   BedDouble,
   BookOpenCheck,
+  Building2,
   CheckCircle2,
   ClipboardList,
   Clock,
+  Crown,
   Download,
   FileText,
   KeyRound,
@@ -39,6 +41,30 @@ interface StaffUser {
   email: string;
   name: string;
   role: string;
+  locationId?: string | null;
+  locationSlug?: string | null;
+  locationName?: string | null;
+}
+
+interface BranchBalanceItem {
+  locationId: string;
+  slug: string;
+  name: string;
+  city: string;
+  totalRooms: number;
+  occupiedRooms: number;
+  reservedRooms: number;
+  cleaningRooms: number;
+  availableRooms: number;
+  occupancyRate: number;
+  arrivalsTodayCount: number;
+  pendingCheckInsToday: number;
+  activeReservationsCount: number;
+  todayRevenuePen: number;
+  totalBilledPen: number;
+  totalCollectedPen: number;
+  totalPendingPen: number;
+  openComplaintsCount: number;
 }
 
 interface LocationItem {
@@ -146,6 +172,13 @@ interface ComplaintItem {
 interface DashboardData {
   todayLima: string;
   limaNow?: LimaNowParts;
+  scope?: {
+    isAdmin: boolean;
+    role: string;
+    locationId: string | null;
+    locationSlug: string | null;
+    locationName: string | null;
+  };
   metrics: {
     totalRooms: number;
     occupiedRooms: number;
@@ -154,14 +187,55 @@ interface DashboardData {
     pendingCheckInsToday: number;
     todayRevenuePen: number;
     totalActiveRevenuePen: number;
+    totalCollectedPen?: number;
+    totalPendingPen?: number;
     openComplaintsCount: number;
   };
+  branchBalances?: BranchBalanceItem[];
   locations: LocationItem[];
   rooms: RoomItem[];
   reservations: ReservationItem[];
   guestRegistry: GuestRegistryRow[];
   complaints: ComplaintItem[];
 }
+
+const DEMO_STAFF_ACCOUNTS = [
+  {
+    label: 'Administrador General (Único)',
+    subtitle: 'Balance por cada sede + gestión total de los 4 hoteles',
+    email: 'admin@tierraviva.pe',
+    pass: 'AdminViva2026!',
+    isAdmin: true,
+  },
+  {
+    label: 'Recepción Lima Miraflores',
+    subtitle: 'Solo balance, habitaciones y huéspedes de Lima Miraflores',
+    email: 'recepcion.lima@tierraviva.pe',
+    pass: 'LimaViva2026!',
+    isAdmin: false,
+  },
+  {
+    label: 'Recepción Cusco Centro',
+    subtitle: 'Solo balance, habitaciones y huéspedes de Cusco Centro',
+    email: 'recepcion.cusco@tierraviva.pe',
+    pass: 'CuscoViva2026!',
+    isAdmin: false,
+  },
+  {
+    label: 'Recepción Arequipa',
+    subtitle: 'Solo balance, habitaciones y huéspedes de Arequipa',
+    email: 'recepcion.arequipa@tierraviva.pe',
+    pass: 'ArequipaViva2026!',
+    isAdmin: false,
+  },
+  {
+    label: 'Recepción Trujillo',
+    subtitle: 'Solo balance, habitaciones y huéspedes de Trujillo',
+    email: 'recepcion.trujillo@tierraviva.pe',
+    pass: 'TrujilloViva2026!',
+    isAdmin: false,
+  },
+];
 
 type ActiveTab = 'RESERVATIONS' | 'ROOMS' | 'MINCETUR' | 'COMPLAINTS';
 
@@ -176,9 +250,9 @@ export default function ReceptionPage() {
   const [authChecked, setAuthChecked] = useState(false);
   const [staffUser, setStaffUser] = useState<StaffUser | null>(null);
 
-  // Login form
-  const [email, setEmail] = useState('recepcion@tierraviva.pe');
-  const [password, setPassword] = useState('TierraViva2026!');
+  // Login form (inicia con el Administrador General o cualquier sede con 1 clic)
+  const [email, setEmail] = useState('admin@tierraviva.pe');
+  const [password, setPassword] = useState('AdminViva2026!');
   const [loginError, setLoginError] = useState('');
   const [loginLoading, setLoginLoading] = useState(false);
 
@@ -302,6 +376,9 @@ export default function ReceptionPage() {
     await fetch('/api/auth/logout', { method: 'POST' });
     setStaffUser(null);
     setDashboard(null);
+    setLocationFilter('ALL');
+    setFloorFilter('ALL');
+    setSearchQuery('');
   };
 
   const handleRoomStatusChange = async (roomId: string, status: RoomItem['status']) => {
@@ -413,7 +490,7 @@ export default function ReceptionPage() {
       'TAM',
       'Estado Reserva',
     ];
-    const rows = dashboard.guestRegistry.map((g) => [
+    const rows = filteredGuestRegistry.map((g) => [
       g.reservationCode,
       g.locationName,
       `#${g.roomNumber} ${g.roomName}`,
@@ -448,6 +525,31 @@ export default function ReceptionPage() {
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  const isAdmin = dashboard?.scope?.isAdmin ?? staffUser?.role === 'ADMIN';
+
+  const selectedBranchBalance = useMemo(() => {
+    if (!dashboard?.branchBalances || dashboard.branchBalances.length === 0) return null;
+    if (!isAdmin) return dashboard.branchBalances[0];
+    if (locationFilter === 'ALL') return null;
+    return dashboard.branchBalances.find((b) => b.slug === locationFilter) ?? null;
+  }, [dashboard, isAdmin, locationFilter]);
+
+  const filteredGuestRegistry = useMemo(() => {
+    if (!dashboard) return [];
+    if (!isAdmin || locationFilter === 'ALL') return dashboard.guestRegistry;
+    const locObj = dashboard.locations.find((l) => l.slug === locationFilter);
+    if (!locObj) return dashboard.guestRegistry;
+    return dashboard.guestRegistry.filter((g) => g.locationName === locObj.name);
+  }, [dashboard, isAdmin, locationFilter]);
+
+  const filteredComplaints = useMemo(() => {
+    if (!dashboard) return [];
+    if (!isAdmin || locationFilter === 'ALL') return dashboard.complaints;
+    const locObj = dashboard.locations.find((l) => l.slug === locationFilter);
+    if (!locObj) return dashboard.complaints;
+    return dashboard.complaints.filter((c) => c.locationName === locObj.name);
+  }, [dashboard, isAdmin, locationFilter]);
 
   const filteredReservations = useMemo(() => {
     if (!dashboard) return [];
@@ -511,10 +613,10 @@ export default function ReceptionPage() {
     );
   }
 
-  // PANTALLA DE LOGIN CON CREDENCIALES DE PRUEBA VISIBLES
+  // PANTALLA DE LOGIN CON CREDENCIALES VISIBLES (1 ADMIN ÚNICO + 4 RECEPCIONISTAS POR SEDE)
   if (!staffUser) {
     return (
-      <div className="mx-auto max-w-md px-4 py-14 sm:px-6">
+      <div className="mx-auto max-w-2xl px-4 py-12 sm:px-6">
         <div className="rounded-2xl border border-sand-200 bg-white p-7 shadow-md">
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-olive-600 text-white">
@@ -522,52 +624,109 @@ export default function ReceptionPage() {
             </div>
             <div>
               <h1 className="font-serif text-2xl font-bold text-charcoal-900">
-                Panel de Recepción
+                Acceso a Paneles — Recepción y Administración
               </h1>
               <p className="text-xs text-charcoal-700">
-                Acceso administrativo — Tierra Viva Hoteles (+18)
+                Cada recepcionista accede únicamente al balance y operación de su sede. El Administrador General supervisa todas las sedes.
               </p>
             </div>
           </div>
 
-          {/* Credenciales de prueba visibles */}
-          <div className="mt-5 rounded-xl border border-olive-600/30 bg-olive-50 p-3.5 text-xs text-olive-900">
-            <p className="flex items-center gap-1.5 font-bold">
+          {/* Selector rápido de cuentas demo (1 Admin + 4 Sedes) */}
+          <div className="mt-5 space-y-2.5 rounded-xl border border-olive-600/30 bg-olive-50/70 p-4">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-olive-900">
               <KeyRound className="h-4 w-4 text-olive-700" />
-              Credenciales de prueba (Demo QA):
+              Credenciales de acceso (haz clic en un perfil para autocompletar):
             </p>
-            <p className="mt-1 font-mono">
-              Correo: <strong>recepcion@tierraviva.pe</strong>
-            </p>
-            <p className="font-mono">
-              Contraseña: <strong>TierraViva2026!</strong>
-            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {DEMO_STAFF_ACCOUNTS.map((acc) => {
+                const selected = email.trim().toLowerCase() === acc.email;
+                return (
+                  <button
+                    key={acc.email}
+                    type="button"
+                    onClick={() => {
+                      setEmail(acc.email);
+                      setPassword(acc.pass);
+                      setLoginError('');
+                    }}
+                    className={`rounded-xl border p-2.5 text-left transition-all ${
+                      acc.isAdmin ? 'sm:col-span-2' : ''
+                    } ${
+                      selected
+                        ? acc.isAdmin
+                          ? 'border-charcoal-900 bg-charcoal-900 text-white shadow-sm'
+                          : 'border-terracotta-600 bg-terracotta-50 text-charcoal-900 ring-1 ring-terracotta-500/30'
+                        : 'border-sand-300 bg-white text-charcoal-800 hover:border-olive-600/50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-xs font-bold">
+                        {acc.isAdmin ? (
+                          <Crown className="h-3.5 w-3.5 text-amber-400" />
+                        ) : (
+                          <Building2 className="h-3.5 w-3.5 text-terracotta-600" />
+                        )}
+                        {acc.label}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          acc.isAdmin
+                            ? selected
+                              ? 'bg-amber-400 text-charcoal-900'
+                              : 'bg-charcoal-900 text-white'
+                            : 'bg-olive-100 text-olive-800'
+                        }`}
+                      >
+                        {acc.isAdmin ? 'ADMIN ÚNICO' : 'SEDE'}
+                      </span>
+                    </div>
+                    <p
+                      className={`mt-0.5 text-[11px] ${
+                        selected && acc.isAdmin ? 'text-sand-200' : 'text-charcoal-700'
+                      }`}
+                    >
+                      {acc.subtitle}
+                    </p>
+                    <p
+                      className={`mt-1 font-mono text-[11px] ${
+                        selected && acc.isAdmin ? 'text-amber-300' : 'text-charcoal-800'
+                      }`}
+                    >
+                      {acc.email} / <strong>{acc.pass}</strong>
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <form onSubmit={handleLogin} className="mt-5 space-y-4">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                Correo institucional
-              </label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                className="w-full rounded-xl border border-sand-300 bg-sand-50 px-3.5 py-2.5 text-sm focus:border-olive-600 focus:bg-white focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                Contraseña
-              </label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                className="w-full rounded-xl border border-sand-300 bg-sand-50 px-3.5 py-2.5 text-sm focus:border-olive-600 focus:bg-white focus:outline-none"
-              />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-charcoal-800">
+                  Correo institucional
+                </label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  className="w-full rounded-xl border border-sand-300 bg-sand-50 px-3.5 py-2.5 text-sm focus:border-olive-600 focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-charcoal-800">
+                  Contraseña
+                </label>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  className="w-full rounded-xl border border-sand-300 bg-sand-50 px-3.5 py-2.5 text-sm focus:border-olive-600 focus:bg-white focus:outline-none"
+                />
+              </div>
             </div>
 
             {loginError && (
@@ -587,7 +746,7 @@ export default function ReceptionPage() {
               ) : (
                 <ShieldCheck className="h-4 w-4" />
               )}
-              Ingresar al Panel de Recepción
+              Ingresar al Panel
             </button>
           </form>
         </div>
@@ -610,12 +769,27 @@ export default function ReceptionPage() {
       {/* Cabecera */}
       <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-olive-600">
-            <Clock className="h-3.5 w-3.5" />
-            Operación Hotelera • Lima: {formatDatePE(limaNow.dateStr || dashboard?.todayLima || getTodayLima())} • {limaNow.timeStr} h (Check-in oficial desde 15:00 h)
-          </span>
-          <h1 className="font-serif text-3xl font-bold text-charcoal-900">
-            Panel Administrativo de Recepción
+          <div className="flex flex-wrap items-center gap-2">
+            {isAdmin ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-charcoal-900 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                <Crown className="h-3.5 w-3.5" />
+                Administrador General (Acceso Único — 4 Sedes)
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-terracotta-600 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
+                <Building2 className="h-3.5 w-3.5" />
+                Recepción Exclusiva • {dashboard?.scope?.locationName || staffUser.locationName || 'Mi Sede'}
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-olive-600">
+              <Clock className="h-3.5 w-3.5" />
+              Lima: {formatDatePE(limaNow.dateStr || dashboard?.todayLima || getTodayLima())} • {limaNow.timeStr} h (Check-in 15:00 h)
+            </span>
+          </div>
+          <h1 className="mt-1.5 font-serif text-3xl font-bold text-charcoal-900">
+            {isAdmin
+              ? 'Panel de Administración General — Balance por Sede'
+              : `Panel de Recepción — ${dashboard?.scope?.locationName || staffUser.locationName || 'Sede'}`}
           </h1>
           <p className="text-xs text-charcoal-700">
             Sesión activa: <strong>{staffUser.name}</strong> ({staffUser.email})
@@ -661,65 +835,306 @@ export default function ReceptionPage() {
         </div>
       )}
 
-      {/* DASHBOARD DIARIO */}
+      {/* DASHBOARD DIARIO Y BALANCE POR SEDE */}
       {dashboard && (
         <>
-          <div className="no-print mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-sm">
-              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-charcoal-700">
-                <span>Ocupación Actual</span>
-                <BedDouble className="h-4 w-4 text-terracotta-600" />
+          {/* VISTA ADMINISTRADOR GENERAL: Balance individual de cada una de las 4 sedes (no mezclado en global) */}
+          {isAdmin && dashboard.branchBalances && dashboard.branchBalances.length > 0 && (
+            <section className="no-print mt-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-serif text-xl font-bold text-charcoal-900">
+                    Balance Individual por Sede ({dashboard.branchBalances.length} hoteles)
+                  </h2>
+                  <p className="text-xs text-charcoal-700">
+                    Cada tarjeta muestra el balance financiero y operativo independiente de su sede. Haz clic en una sede para filtrar todo el panel.
+                  </p>
+                </div>
+                {locationFilter !== 'ALL' && (
+                  <button
+                    type="button"
+                    onClick={() => setLocationFilter('ALL')}
+                    className="rounded-xl border border-charcoal-900 bg-white px-3.5 py-1.5 text-xs font-bold text-charcoal-900 hover:bg-sand-100"
+                  >
+                    Ver comparativo de las 4 sedes
+                  </button>
+                )}
               </div>
-              <p className="mt-2 font-serif text-3xl font-bold text-charcoal-900">
-                {dashboard.metrics.occupancyRate}%
-              </p>
-              <p className="mt-1 text-xs text-charcoal-700">
-                {dashboard.metrics.occupiedRooms} de {dashboard.metrics.totalRooms} habitaciones ocupadas
-              </p>
-            </div>
 
-            <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-sm">
-              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-charcoal-700">
-                <span>Llegadas de Hoy</span>
-                <Users className="h-4 w-4 text-olive-600" />
-              </div>
-              <p className="mt-2 font-serif text-3xl font-bold text-charcoal-900">
-                {dashboard.metrics.arrivalsTodayCount}
-              </p>
-              <p className="mt-1 text-xs text-charcoal-700">
-                {dashboard.metrics.pendingCheckInsToday} pendiente(s) de Check-in
-              </p>
-            </div>
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                {dashboard.branchBalances.map((branch) => {
+                  const isSelected = locationFilter === branch.slug;
+                  return (
+                    <div
+                      key={branch.locationId}
+                      className={`flex flex-col justify-between rounded-2xl border-2 bg-white p-5 shadow-sm transition-all ${
+                        isSelected
+                          ? 'border-terracotta-600 ring-2 ring-terracotta-500/20'
+                          : 'border-sand-200 hover:border-sand-300'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-terracotta-600">
+                              Sede {branch.city}
+                            </span>
+                            <h3 className="font-serif text-base font-bold text-charcoal-900">
+                              {branch.name}
+                            </h3>
+                          </div>
+                          <span className="rounded-full bg-sand-100 px-2 py-0.5 text-[11px] font-bold text-charcoal-800">
+                            {branch.occupancyRate}% ocup.
+                          </span>
+                        </div>
 
-            <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-sm">
-              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-charcoal-700">
-                <span>Ingresos del Día</span>
-                <TrendingUp className="h-4 w-4 text-terracotta-600" />
-              </div>
-              <div className="mt-2">
-                <PriceDisplay
-                  amountPen={dashboard.metrics.todayRevenuePen}
-                  className="font-serif text-2xl font-bold text-charcoal-900"
-                />
-              </div>
-              <p className="mt-1 text-[11px] text-charcoal-700">
-                Estancias activas hoy (America/Lima)
-              </p>
-            </div>
+                        <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-sand-50 p-2.5 text-[11px]">
+                          <div>
+                            <span className="block text-charcoal-700/80">Habitaciones</span>
+                            <strong className="text-charcoal-900">
+                              {branch.occupiedRooms}/{branch.totalRooms} ocup.
+                            </strong>
+                            <span className="block text-[10px] text-charcoal-700">
+                              {branch.availableRooms} disp. • {branch.cleaningRooms} limp.
+                            </span>
+                          </div>
+                          <div>
+                            <span className="block text-charcoal-700/80">Llegadas hoy</span>
+                            <strong className="text-charcoal-900">
+                              {branch.arrivalsTodayCount} llegada(s)
+                            </strong>
+                            <span className="block text-[10px] text-charcoal-700">
+                              {branch.pendingCheckInsToday} pend. check-in
+                            </span>
+                          </div>
+                        </div>
 
-            <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-sm">
-              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-charcoal-700">
-                <span>Libro de Reclamaciones</span>
-                <BookOpenCheck className="h-4 w-4 text-amber-600" />
+                        <div className="mt-3 space-y-1.5 border-t border-sand-200 pt-3 text-xs">
+                          <div className="flex items-center justify-between">
+                            <span className="text-charcoal-700">Ingresos de hoy</span>
+                            <PriceDisplay
+                              amountPen={branch.todayRevenuePen}
+                              className="font-bold text-charcoal-900"
+                              align="right"
+                            />
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-charcoal-700">Facturado sede</span>
+                            <PriceDisplay
+                              amountPen={branch.totalBilledPen}
+                              className="font-semibold text-charcoal-900"
+                              align="right"
+                            />
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-olive-700">Cobrado (Caja/Flow)</span>
+                            <PriceDisplay
+                              amountPen={branch.totalCollectedPen}
+                              className="font-bold text-olive-700"
+                              align="right"
+                            />
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className={branch.totalPendingPen > 0 ? 'font-semibold text-red-700' : 'text-charcoal-700'}>
+                              Saldo pendiente
+                            </span>
+                            <PriceDisplay
+                              amountPen={branch.totalPendingPen}
+                              className={branch.totalPendingPen > 0 ? 'font-bold text-red-700' : 'font-medium text-charcoal-700'}
+                              align="right"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 flex items-center justify-between border-t border-sand-100 pt-3">
+                        <span className="text-[11px] text-charcoal-700">
+                          Reclamos abiertos: <strong>{branch.openComplaintsCount}</strong>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLocationFilter(isSelected ? 'ALL' : branch.slug)
+                          }
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                            isSelected
+                              ? 'bg-terracotta-600 text-white'
+                              : 'bg-charcoal-900 text-white hover:bg-charcoal-800'
+                          }`}
+                        >
+                          {isSelected ? 'Filtrando sede ✓' : 'Ver sede →'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-              <p className="mt-2 font-serif text-3xl font-bold text-charcoal-900">
-                {dashboard.metrics.openComplaintsCount}
-              </p>
-              <p className="mt-1 text-xs text-charcoal-700">
-                Caso(s) pendientes/en proceso (máx. 15 días hábiles)
-              </p>
-            </div>
-          </div>
+
+              {/* Resumen Consolidado del Administrador (solo referencia ejecutiva debajo de las 4 sedes) */}
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-charcoal-900/15 bg-charcoal-900 px-5 py-4 text-white">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-amber-300">
+                    Consolidado Cadena Tierra Viva (Suma de las 4 sedes)
+                  </span>
+                  <p className="text-xs text-sand-300">
+                    {dashboard.metrics.occupiedRooms}/{dashboard.metrics.totalRooms} habitaciones ocupadas ({dashboard.metrics.occupancyRate}%) • {dashboard.metrics.arrivalsTodayCount} llegada(s) hoy • {dashboard.metrics.openComplaintsCount} reclamo(s) abiertos
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-6 text-right">
+                  <div>
+                    <span className="block text-[10px] uppercase text-sand-300">Facturado Total</span>
+                    <PriceDisplay
+                      amountPen={dashboard.metrics.totalActiveRevenuePen}
+                      className="text-sm font-bold text-white"
+                      subClassName="text-[10px] text-sand-300"
+                      align="right"
+                    />
+                  </div>
+                  <div>
+                    <span className="block text-[10px] uppercase text-olive-200">Cobrado Total</span>
+                    <PriceDisplay
+                      amountPen={dashboard.metrics.totalCollectedPen ?? 0}
+                      className="text-sm font-bold text-olive-200"
+                      subClassName="text-[10px] text-sand-300"
+                      align="right"
+                    />
+                  </div>
+                  <div>
+                    <span className="block text-[10px] uppercase text-amber-300">Saldo Pendiente</span>
+                    <PriceDisplay
+                      amountPen={dashboard.metrics.totalPendingPen ?? 0}
+                      className="text-sm font-bold text-amber-300"
+                      subClassName="text-[10px] text-sand-300"
+                      align="right"
+                    />
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* VISTA DE RECEPCIONISTA DE SEDE (o detalle de sede filtrada por Admin) */}
+          {(!isAdmin || selectedBranchBalance) && (() => {
+            const b = selectedBranchBalance;
+            const scopeTitle = b ? b.name : dashboard.scope?.locationName || 'Mi Sede';
+            const occRate = b ? b.occupancyRate : dashboard.metrics.occupancyRate;
+            const occRooms = b ? b.occupiedRooms : dashboard.metrics.occupiedRooms;
+            const totRooms = b ? b.totalRooms : dashboard.metrics.totalRooms;
+            const arrivals = b ? b.arrivalsTodayCount : dashboard.metrics.arrivalsTodayCount;
+            const pendCheckIn = b ? b.pendingCheckInsToday : dashboard.metrics.pendingCheckInsToday;
+            const todayRev = b ? b.todayRevenuePen : dashboard.metrics.todayRevenuePen;
+            const billed = b ? b.totalBilledPen : dashboard.metrics.totalActiveRevenuePen;
+            const collected = b ? b.totalCollectedPen : (dashboard.metrics.totalCollectedPen ?? 0);
+            const pending = b ? b.totalPendingPen : (dashboard.metrics.totalPendingPen ?? 0);
+            const openComp = b ? b.openComplaintsCount : dashboard.metrics.openComplaintsCount;
+
+            return (
+              <section className="no-print mt-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-serif text-lg font-bold text-charcoal-900">
+                    Balance Operativo y Financiero — {scopeTitle}
+                  </h2>
+                  <span className="rounded-full bg-olive-50 px-3 py-0.5 text-[11px] font-bold text-olive-800 ring-1 ring-olive-600/30">
+                    Datos exclusivos de esta sede
+                  </span>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-sm">
+                    <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-charcoal-700">
+                      <span>Ocupación Sede</span>
+                      <BedDouble className="h-4 w-4 text-terracotta-600" />
+                    </div>
+                    <p className="mt-2 font-serif text-3xl font-bold text-charcoal-900">
+                      {occRate}%
+                    </p>
+                    <p className="mt-1 text-xs text-charcoal-700">
+                      {occRooms} de {totRooms} habitaciones ocupadas
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-sm">
+                    <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-charcoal-700">
+                      <span>Llegadas Hoy</span>
+                      <Users className="h-4 w-4 text-olive-600" />
+                    </div>
+                    <p className="mt-2 font-serif text-3xl font-bold text-charcoal-900">
+                      {arrivals}
+                    </p>
+                    <p className="mt-1 text-xs text-charcoal-700">
+                      {pendCheckIn} pendiente(s) de Check-in
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-sm">
+                    <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-charcoal-700">
+                      <span>Ingresos del Día</span>
+                      <TrendingUp className="h-4 w-4 text-terracotta-600" />
+                    </div>
+                    <div className="mt-2">
+                      <PriceDisplay
+                        amountPen={todayRev}
+                        className="font-serif text-2xl font-bold text-charcoal-900"
+                      />
+                    </div>
+                    <p className="mt-1 text-[11px] text-charcoal-700">
+                      Estancias activas hoy en {scopeTitle}
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-sm">
+                    <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-charcoal-700">
+                      <span>Reclamaciones Sede</span>
+                      <BookOpenCheck className="h-4 w-4 text-amber-600" />
+                    </div>
+                    <p className="mt-2 font-serif text-3xl font-bold text-charcoal-900">
+                      {openComp}
+                    </p>
+                    <p className="mt-1 text-xs text-charcoal-700">
+                      Pendientes/en proceso (máx. 15 días hábiles)
+                    </p>
+                  </div>
+                </div>
+
+                {/* Balance de Caja exclusivo de la sede */}
+                <div className="grid gap-3 rounded-2xl border border-sand-200 bg-sand-50 p-4 sm:grid-cols-3">
+                  <div className="rounded-xl bg-white p-3.5 ring-1 ring-sand-200">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-charcoal-700">
+                      Facturado Total ({scopeTitle})
+                    </span>
+                    <div className="mt-1">
+                      <PriceDisplay
+                        amountPen={billed}
+                        className="font-serif text-xl font-bold text-charcoal-900"
+                      />
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-olive-50/70 p-3.5 ring-1 ring-olive-600/25">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-olive-800">
+                      Cobrado en Caja / Flow
+                    </span>
+                    <div className="mt-1">
+                      <PriceDisplay
+                        amountPen={collected}
+                        className="font-serif text-xl font-bold text-olive-700"
+                      />
+                    </div>
+                  </div>
+                  <div className={`rounded-xl p-3.5 ring-1 ${pending > 0 ? 'bg-red-50/70 ring-red-300' : 'bg-white ring-sand-200'}`}>
+                    <span className={`text-[11px] font-bold uppercase tracking-wider ${pending > 0 ? 'text-red-800' : 'text-charcoal-700'}`}>
+                      Saldo Pendiente por Cobrar
+                    </span>
+                    <div className="mt-1">
+                      <PriceDisplay
+                        amountPen={pending}
+                        className={`font-serif text-xl font-bold ${pending > 0 ? 'text-red-700' : 'text-charcoal-900'}`}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </section>
+            );
+          })()}
 
           {/* PESTAÑAS DEL PANEL */}
           <div className="no-print mt-8 flex flex-wrap gap-2 border-b border-sand-200 pb-3">
@@ -733,7 +1148,7 @@ export default function ReceptionPage() {
               }`}
             >
               <ClipboardList className="h-4 w-4" />
-              Gestión de Reservas ({dashboard.reservations.length})
+              Gestión de Reservas ({filteredReservations.length})
             </button>
 
             <button
@@ -746,7 +1161,7 @@ export default function ReceptionPage() {
               }`}
             >
               <BedDouble className="h-4 w-4" />
-              Gestión de Habitaciones ({dashboard.rooms.length})
+              Gestión de Habitaciones ({filteredRooms.length})
             </button>
 
             <button
@@ -759,7 +1174,7 @@ export default function ReceptionPage() {
               }`}
             >
               <FileText className="h-4 w-4" />
-              Registro de Huéspedes (MINCETUR) ({dashboard.guestRegistry.length})
+              Registro de Huéspedes (MINCETUR) ({filteredGuestRegistry.length})
             </button>
 
             <button
@@ -772,7 +1187,7 @@ export default function ReceptionPage() {
               }`}
             >
               <BookOpenCheck className="h-4 w-4" />
-              Libro de Reclamaciones ({dashboard.complaints.length})
+              Libro de Reclamaciones ({filteredComplaints.length})
             </button>
           </div>
 
@@ -787,18 +1202,20 @@ export default function ReceptionPage() {
                   placeholder="Buscar por código (ej. TV-8401), nombre o documento..."
                   className="w-full rounded-xl border border-sand-300 bg-white px-4 py-2 text-sm sm:max-w-md"
                 />
-                <select
-                  value={locationFilter}
-                  onChange={(e) => setLocationFilter(e.target.value)}
-                  className="rounded-xl border border-sand-300 bg-white px-3.5 py-2 text-sm"
-                >
-                  <option value="ALL">Todas las sedes</option>
-                  {dashboard.locations.map((loc) => (
-                    <option key={loc.id} value={loc.slug}>
-                      {loc.name}
-                    </option>
-                  ))}
-                </select>
+                {isAdmin && (
+                  <select
+                    value={locationFilter}
+                    onChange={(e) => setLocationFilter(e.target.value)}
+                    className="rounded-xl border border-sand-300 bg-white px-3.5 py-2 text-sm"
+                  >
+                    <option value="ALL">Todas las sedes</option>
+                    {dashboard.locations.map((loc) => (
+                      <option key={loc.id} value={loc.slug}>
+                        {loc.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
               <div className="space-y-4">
@@ -1200,18 +1617,20 @@ export default function ReceptionPage() {
                   Inventario organizado por sede y piso (<strong>20 habitaciones por hotel, 4 por piso</strong>: 101–104 hasta 501–504). Cambia el estado operativo en tiempo real.
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <select
-                    value={locationFilter}
-                    onChange={(e) => setLocationFilter(e.target.value)}
-                    className="rounded-xl border border-sand-300 bg-white px-3.5 py-2 text-sm"
-                  >
-                    <option value="ALL">Todas las sedes (80 hab.)</option>
-                    {dashboard.locations.map((loc) => (
-                      <option key={loc.id} value={loc.slug}>
-                        {loc.name} (20 hab.)
-                      </option>
-                    ))}
-                  </select>
+                  {isAdmin && (
+                    <select
+                      value={locationFilter}
+                      onChange={(e) => setLocationFilter(e.target.value)}
+                      className="rounded-xl border border-sand-300 bg-white px-3.5 py-2 text-sm"
+                    >
+                      <option value="ALL">Todas las sedes (80 hab.)</option>
+                      {dashboard.locations.map((loc) => (
+                        <option key={loc.id} value={loc.slug}>
+                          {loc.name} (20 hab.)
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <select
                     value={floorFilter}
                     onChange={(e) => setFloorFilter(e.target.value)}
@@ -1357,7 +1776,7 @@ export default function ReceptionPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-sand-200">
-                    {dashboard.guestRegistry.map((row) => (
+                    {filteredGuestRegistry.map((row) => (
                       <tr key={row.guestId} className="hover:bg-sand-50/70">
                         <td className="px-3 py-2.5">
                           <span className="font-mono font-bold text-terracotta-700">
@@ -1422,7 +1841,12 @@ export default function ReceptionPage() {
                 </Link>
               </div>
 
-              {dashboard.complaints.map((c) => (
+              {filteredComplaints.length === 0 ? (
+                <div className="rounded-2xl border border-sand-200 bg-white p-8 text-center text-sm text-charcoal-700">
+                  No existen reclamos ni quejas registrados en esta sede.
+                </div>
+              ) : (
+                filteredComplaints.map((c) => (
                 <div
                   key={c.id}
                   className="rounded-2xl border border-sand-200 bg-white p-5 shadow-sm"
@@ -1520,7 +1944,7 @@ export default function ReceptionPage() {
                     </div>
                   </div>
                 </div>
-              ))}
+              )))}
             </div>
           )}
         </>

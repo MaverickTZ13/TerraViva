@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getStaffSession } from '@/lib/auth';
+import { getStaffSession, isAdminSession } from '@/lib/auth';
 
 const VALID = new Set(['PENDIENTE', 'EN_PROCESO', 'ATENDIDO']);
 
@@ -22,6 +22,26 @@ export async function PATCH(
 
     if (!VALID.has(status)) {
       return NextResponse.json({ error: 'Estado inválido.' }, { status: 400 });
+    }
+
+    const existing = await prisma.complaint.findUnique({ where: { id } });
+    if (!existing) {
+      return NextResponse.json({ error: 'Reclamo o queja no encontrado.' }, { status: 404 });
+    }
+
+    // Aislamiento RBAC por sede
+    if (
+      !isAdminSession(session) &&
+      session.locationName &&
+      existing.locationName !== session.locationName
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            'Acceso denegado: este reclamo corresponde a otra sede.',
+        },
+        { status: 403 }
+      );
     }
 
     const updated = await prisma.complaint.update({

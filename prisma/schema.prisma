@@ -15,8 +15,8 @@ datasource db {
 }
 
 model Location {
-  id          String   @id @default(cuid())
-  slug        String   @unique
+  id          String      @id @default(cuid())
+  slug        String      @unique
   name        String
   city        String
   address     String
@@ -24,7 +24,8 @@ model Location {
   description String
   imageUrl    String
   rooms       Room[]
-  createdAt   DateTime @default(now())
+  staffUsers  StaffUser[]
+  createdAt   DateTime    @default(now())
 }
 
 model Room {
@@ -163,10 +164,12 @@ model Complaint {
 }
 
 model StaffUser {
-  id           String   @id @default(cuid())
-  email        String   @unique
+  id           String    @id @default(cuid())
+  email        String    @unique
   name         String
-  role         String   @default("RECEPCION")
+  role         String    @default("RECEPCION") // ADMIN | RECEPCION
+  locationId   String?
+  location     Location? @relation(fields: [locationId], references: [id])
   passwordHash String
-  createdAt    DateTime @default(now())
+  createdAt    DateTime  @default(now())
 }

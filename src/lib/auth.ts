@@ -18,8 +18,15 @@ export interface SessionPayload {
   userId: string;
   email: string;
   name: string;
-  role: string;
+  role: string; // 'ADMIN' | 'RECEPCION'
+  locationId: string | null;
+  locationSlug: string | null;
+  locationName: string | null;
   exp: number;
+}
+
+export function isAdminSession(session: SessionPayload | null | undefined): boolean {
+  return Boolean(session && session.role === 'ADMIN');
 }
 
 export function signSessionToken(payload: Omit<SessionPayload, 'exp'>): string {
@@ -47,9 +54,22 @@ export function verifySessionToken(token: string | undefined): SessionPayload | 
   if (sig !== expectedSig) return null;
 
   try {
-    const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as SessionPayload;
-    if (!payload.exp || Date.now() > payload.exp) return null;
-    return payload;
+    const raw = JSON.parse(
+      Buffer.from(encoded, 'base64url').toString('utf8')
+    ) as Partial<SessionPayload>;
+    if (!raw.exp || Date.now() > raw.exp || !raw.userId || !raw.email || !raw.role) {
+      return null;
+    }
+    return {
+      userId: raw.userId,
+      email: raw.email,
+      name: raw.name || raw.email,
+      role: raw.role,
+      locationId: raw.locationId ?? null,
+      locationSlug: raw.locationSlug ?? null,
+      locationName: raw.locationName ?? null,
+      exp: raw.exp,
+    };
   } catch {
     return null;
   }

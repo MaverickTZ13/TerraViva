@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getStaffSession } from '@/lib/auth';
+import { getStaffSession, isAdminSession } from '@/lib/auth';
 import { calculateReservationPricing, round2 } from '@/lib/pricing';
 import {
   daysBetween,
@@ -31,6 +31,17 @@ export async function POST(
 
     if (!reservation) {
       return NextResponse.json({ error: 'Reserva no encontrada.' }, { status: 404 });
+    }
+
+    // Aislamiento RBAC por sede: un recepcionista solo puede operar reservas de su propia sede
+    if (!isAdminSession(session) && reservation.room.locationId !== session.locationId) {
+      return NextResponse.json(
+        {
+          error:
+            'Acceso denegado: esta reserva pertenece a otra sede. Solo el Administrador General o la recepción de esa sede pueden operarla.',
+        },
+        { status: 403 }
+      );
     }
 
     const limaNow = getLimaNowParts();
