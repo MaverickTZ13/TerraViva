@@ -42,9 +42,12 @@ import {
 } from '@/lib/peru-dates';
 import {
   evaluateTaxRegime,
+  sanitizeTamCodeInput,
   SUNAT_BOLETA_ID_THRESHOLD_PEN,
+  TAM_CODE_MAX_LENGTH,
   validateAdultBirthDate,
   validateDocumentByType,
+  validateTamCode,
   type BoletaMode,
   type DocType,
   type TaxStatus,
@@ -1217,17 +1220,42 @@ function CheckoutContent() {
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                        Código TAM (Tarjeta Andina de Migración) *
-                      </label>
+                      <div className="mb-1 flex items-center justify-between">
+                        <label className="block text-xs font-semibold text-charcoal-800">
+                          Código TAM (Tarjeta Andina de Migración) *
+                        </label>
+                        <span className="font-mono text-[10px] text-charcoal-700">
+                          {tamCode.length}/{TAM_CODE_MAX_LENGTH}
+                        </span>
+                      </div>
                       <input
                         type="text"
+                        maxLength={TAM_CODE_MAX_LENGTH}
                         value={tamCode}
-                        onChange={(e) => setTamCode(e.target.value.toUpperCase())}
+                        onChange={(e) => setTamCode(sanitizeTamCodeInput(e.target.value))}
                         placeholder="Ej. TAM-2026-98421"
                         required
-                        className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm font-mono focus:border-olive-600 focus:outline-none"
+                        className={`w-full rounded-lg border bg-white px-3 py-2 text-sm font-mono focus:outline-none ${
+                          tamCode && validateTamCode(tamCode)
+                            ? 'border-red-400 bg-red-50/40 focus:border-red-500'
+                            : 'border-sand-300 focus:border-olive-600'
+                        }`}
                       />
+                      {tamCode ? (
+                        validateTamCode(tamCode) ? (
+                          <p className="mt-1 text-[11px] font-semibold text-red-700">
+                            ✕ {validateTamCode(tamCode)}
+                          </p>
+                        ) : (
+                          <p className="mt-1 text-[11px] font-semibold text-olive-700">
+                            ✓ Formato de Código TAM válido (6 a 16 caracteres).
+                          </p>
+                        )
+                      ) : (
+                        <p className="mt-1 text-[11px] text-charcoal-700">
+                          Solo letras mayúsculas, números y guiones (6 a 16 caracteres).
+                        </p>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1406,6 +1434,13 @@ function CheckoutContent() {
                 <div className="flex gap-1.5">
                   <input
                     type="text"
+                    maxLength={
+                      taxStatus === 'FOREIGN_TOURIST' || holderDocType === 'PASSPORT'
+                        ? 15
+                        : holderDocType === 'DNI'
+                          ? 8
+                          : 12
+                    }
                     value={holderDocNumber}
                     readOnly={holderReniecLocked}
                     onChange={(e) => {
@@ -1800,6 +1835,13 @@ function CheckoutContent() {
                           <div className="flex gap-1.5">
                             <input
                               type="text"
+                              maxLength={
+                                comp.docType === 'DNI'
+                                  ? 8
+                                  : comp.docType === 'CE'
+                                    ? 12
+                                    : 15
+                              }
                               value={comp.docNumber}
                               readOnly={Boolean(comp.reniecLocked)}
                               onChange={(e) => {

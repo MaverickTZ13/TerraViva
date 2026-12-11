@@ -9,6 +9,7 @@ import {
   isValidIsoDate,
 } from '@/lib/peru-dates';
 import { generateNextVoucherNumber } from '@/lib/availability';
+import { validateTamCode } from '@/lib/validators';
 
 export async function POST(
   request: NextRequest,
@@ -130,11 +131,9 @@ export async function POST(
           );
         }
 
-        if (!tamCode || tamCode.length < 4) {
-          return NextResponse.json(
-            { error: 'Debe ingresar el Código TAM verificado físicamente.' },
-            { status: 400 }
-          );
+        const tamErr = validateTamCode(tamCode);
+        if (tamErr) {
+          return NextResponse.json({ error: tamErr }, { status: 400 });
         }
 
         const days = daysBetween(entryDate, reservation.checkOut);

@@ -52,8 +52,51 @@ export function validatePassport(passport: string): boolean {
   return /^[A-Za-z0-9-]{6,15}$/.test(passport.trim());
 }
 
+export const TAM_CODE_MIN_LENGTH = 6;
+export const TAM_CODE_MAX_LENGTH = 16;
+
 export function validateRuc(ruc: string): boolean {
   return /^(10|20)\d{9}$/.test(ruc.trim());
+}
+
+/**
+ * Sanitiza la entrada de Código TAM en tiempo real:
+ * solo mayúsculas A-Z, dígitos 0-9 y guiones, sin guiones dobles, máximo 16 caracteres.
+ */
+export function sanitizeTamCodeInput(raw: string): string {
+  return raw
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]/g, '')
+    .replace(/-{2,}/g, '-')
+    .slice(0, TAM_CODE_MAX_LENGTH);
+}
+
+/**
+ * Valida estrictamente el Código TAM (Tarjeta Andina de Migración — Migraciones Perú):
+ * - Entre 6 y 16 caracteres (nunca infinito).
+ * - Solo letras mayúsculas A-Z, números 0-9 y guiones simples (sin guión al inicio o final).
+ * - Debe incluir al menos un número y no ser un solo carácter repetido (ej. 000000).
+ * Ejemplos válidos: TAM-2026-98421, 202604819203, TAM-44109.
+ */
+export function validateTamCode(rawTam: string): string | null {
+  const clean = (rawTam || '').trim().toUpperCase();
+  if (!clean) {
+    return 'Debe ingresar un Código TAM (Tarjeta Andina de Migración) válido.';
+  }
+  if (clean.length < TAM_CODE_MIN_LENGTH || clean.length > TAM_CODE_MAX_LENGTH) {
+    return `El Código TAM debe tener entre ${TAM_CODE_MIN_LENGTH} y ${TAM_CODE_MAX_LENGTH} caracteres (ingresó ${clean.length}).`;
+  }
+  if (!/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(clean)) {
+    return 'El Código TAM solo permite letras (A-Z), números (0-9) y guiones intermedios (ej. TAM-2026-98421 o 202604819203).';
+  }
+  if (!/\d/.test(clean)) {
+    return 'El Código TAM debe contener al menos un dígito numérico (ej. TAM-2026-98421).';
+  }
+  const withoutHyphens = clean.replace(/-/g, '');
+  if (/^(.)\1+$/.test(withoutHyphens)) {
+    return 'El Código TAM ingresado no es válido (no puede repetir el mismo carácter).';
+  }
+  return null;
 }
 
 export function validateDocumentByType(docType: string, docNumber: string): string | null {
@@ -405,10 +448,11 @@ export function evaluateTaxRegime(params: {
       voucherType: 'BOLETA',
     };
   }
-  if (!tamCode || tamCode.length < 4) {
+  const tamErr = validateTamCode(tamCode);
+  if (tamErr) {
     return {
       valid: false,
-      error: 'Debe ingresar un Código TAM válido (mínimo 4 caracteres) si ya se encuentra en el Perú.',
+      error: tamErr,
       igvExempt: false,
       taxExemptionStatus: 'NOT_APPLICABLE',
       daysInPeru: null,

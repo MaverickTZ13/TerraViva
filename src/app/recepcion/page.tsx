@@ -35,6 +35,11 @@ import {
   getTodayLima,
   type LimaNowParts,
 } from '@/lib/peru-dates';
+import {
+  sanitizeTamCodeInput,
+  TAM_CODE_MAX_LENGTH,
+  validateTamCode,
+} from '@/lib/validators';
 
 interface StaffUser {
   id: string;
@@ -1245,13 +1250,17 @@ export default function ReceptionPage() {
                   const roomReadyForCheckIn =
                     res.room.status !== 'OCCUPIED' && res.room.status !== 'CLEANING';
 
+                  const tamValidationError = res.igvExempt
+                    ? validateTamCode(form.tamCode)
+                    : null;
+
                   const canConfirmCheckIn =
                     checkInWindow.allowed &&
                     roomReadyForCheckIn &&
                     form.idVerifiedAllAdults &&
                     (!res.igvExempt ||
                       (form.tamVerified &&
-                        form.tamCode.trim().length >= 4 &&
+                        tamValidationError === null &&
                         Boolean(form.peruEntryDate) &&
                         liveTamDays !== null &&
                         liveTamDays <= 60));
@@ -1449,24 +1458,39 @@ export default function ReceptionPage() {
                                   />
                                 </div>
                                 <div>
-                                  <label className="mb-1 block text-[11px] font-semibold text-charcoal-800">
-                                    Código TAM verificado físicamente
-                                  </label>
+                                  <div className="mb-1 flex items-center justify-between">
+                                    <label className="block text-[11px] font-semibold text-charcoal-800">
+                                      Código TAM verificado físicamente
+                                    </label>
+                                    <span className="font-mono text-[10px] text-charcoal-700">
+                                      {form.tamCode.length}/{TAM_CODE_MAX_LENGTH}
+                                    </span>
+                                  </div>
                                   <input
                                     type="text"
+                                    maxLength={TAM_CODE_MAX_LENGTH}
                                     value={form.tamCode}
                                     onChange={(e) =>
                                       setCheckInForms((prev) => ({
                                         ...prev,
                                         [res.id]: {
                                           ...form,
-                                          tamCode: e.target.value.toUpperCase(),
+                                          tamCode: sanitizeTamCodeInput(e.target.value),
                                         },
                                       }))
                                     }
                                     placeholder="Ej. TAM-2026-44109"
-                                    className="w-full rounded-lg border border-sand-300 bg-white px-2.5 py-1.5 text-xs font-mono"
+                                    className={`w-full rounded-lg border px-2.5 py-1.5 text-xs font-mono ${
+                                      form.tamCode && tamValidationError
+                                        ? 'border-red-400 bg-red-50'
+                                        : 'border-sand-300 bg-white'
+                                    }`}
                                   />
+                                  {form.tamCode && tamValidationError && (
+                                    <p className="mt-1 text-[11px] font-semibold text-red-700">
+                                      ✕ {tamValidationError}
+                                    </p>
+                                  )}
                                 </div>
                               </div>
 
