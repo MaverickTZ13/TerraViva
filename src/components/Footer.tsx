@@ -31,7 +31,7 @@ export function Footer() {
             </span>
           </div>
           <p className="mt-3 text-xs leading-relaxed text-sand-300">
-            Hospitalidad peruana contemporánea en Trujillo, Lima Miraflores, Cusco Centro y Arequipa. Operación exclusiva Solo Adultos (+18), sin admisión de menores de edad ni mascotas.
+            Hospitalidad peruana contemporánea en Trujillo (Urb. El Golf). 20 habitaciones en 5 pisos bajo operación exclusiva Solo Adultos (+18), sin admisión de menores de edad ni mascotas.
           </p>
           <p className="mt-3 text-xs text-sand-400">
             RUC 20519482716 — Tierra Viva Hoteles Perú S.A.C.
@@ -40,32 +40,21 @@ export function Footer() {
 
         <div>
           <h3 className="text-xs font-semibold uppercase tracking-wider text-sand-300">
-            Nuestras Sedes
+            Nuestra Sede en Trujillo
           </h3>
           <ul className="mt-3 space-y-2 text-xs text-sand-200">
-            <li className="flex items-center gap-1.5">
-              <MapPin className="h-3.5 w-3.5 text-terracotta-500" />
+            <li className="flex items-start gap-1.5">
+              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-terracotta-500" />
               <Link href="/habitaciones?location=trujillo" className="hover:text-white">
-                Trujillo — Urb. El Golf
+                Tierra Viva Trujillo — Av. América Sur 2855, Urb. El Golf, Trujillo
               </Link>
             </li>
-            <li className="flex items-center gap-1.5">
-              <MapPin className="h-3.5 w-3.5 text-terracotta-500" />
-              <Link href="/habitaciones?location=lima-miraflores" className="hover:text-white">
-                Lima Miraflores — Calle Inclán
-              </Link>
+            <li className="text-sand-300">
+              20 habitaciones (5 pisos • 101–104 hasta 501–504)
             </li>
-            <li className="flex items-center gap-1.5">
-              <MapPin className="h-3.5 w-3.5 text-terracotta-500" />
-              <Link href="/habitaciones?location=cusco-centro" className="hover:text-white">
-                Cusco Centro — Calle Cruz Verde
-              </Link>
-            </li>
-            <li className="flex items-center gap-1.5">
-              <MapPin className="h-3.5 w-3.5 text-terracotta-500" />
-              <Link href="/habitaciones?location=arequipa" className="hover:text-white">
-                Arequipa — Calle Jerusalén
-              </Link>
+            <li className="flex items-center gap-1.5 text-sand-300">
+              <Phone className="h-3.5 w-3.5 text-terracotta-500" />
+              Recepción 24/7: +51 44 608-410
             </li>
           </ul>
         </div>

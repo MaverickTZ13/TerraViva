@@ -10,6 +10,7 @@ import {
 } from '@/lib/validators';
 import { calculateReservationPricing } from '@/lib/pricing';
 import {
+  findGuestOverlap,
   generateNextVoucherNumber,
   generateReservationCode,
   hasRoomOverlap,
@@ -311,7 +312,7 @@ export async function POST(request: NextRequest) {
       paymentReference = `YAPE/PLIN-${walletPhone.slice(-4)}-${walletCode}`;
     }
 
-    // 10. Verificar disponibilidad en servidor (anti-overbooking)
+    // 10. Verificar disponibilidad en servidor (anti-overbooking de habitación)
     const overlap = await hasRoomOverlap({
       roomId: room.id,
       checkIn,
@@ -322,6 +323,38 @@ export async function POST(request: NextRequest) {
         {
           error:
             'Lo sentimos, esta habitación acaba de ser reservada en las fechas seleccionadas. Por favor elija otras fechas o habitación.',
+        },
+        { status: 409 }
+      );
+    }
+
+    // 10B. Bloqueo anti-cruce de huésped: impedir que un cliente (titular o acompañante) registre otra habitación si ya tiene reserva en cruce
+    const guestConflict = await findGuestOverlap({
+      guests: [
+        ...(holderDocNumber
+          ? [
+              {
+                docType: effectiveDocType,
+                docNumber: holderDocNumber,
+                fullName: `${holderFirstName} ${holderLastName}`,
+              },
+            ]
+          : []),
+        ...validatedCompanions.map((c) => ({
+          docType: c.docType,
+          docNumber: c.docNumber,
+          fullName: `${c.firstName} ${c.lastName}`,
+        })),
+      ],
+      holderEmail,
+      checkIn,
+      checkOut,
+    });
+    if (guestConflict) {
+      return NextResponse.json(
+        {
+          error: guestConflict.message,
+          conflictReservationCode: guestConflict.reservationCode,
         },
         { status: 409 }
       );
@@ -472,6 +505,66 @@ export async function POST(request: NextRequest) {
         guests: true,
       },
     });
+
+    // 12B. Guardar/actualizar datos del titular y acompañantes en la tabla Customer (caché local para no re-consultar RENIEC)
+    try {
+      const cleanHolderDoc = storedHolderDocNumber.trim().toUpperCase();
+      if (cleanHolderDoc) {
+        await prisma.customer.upsert({
+          where: {
+            docType_docNumber: { docType: effectiveDocType, docNumber: cleanHolderDoc },
+          },
+          create: {
+            docType: effectiveDocType,
+            docNumber: cleanHolderDoc,
+            firstName: holderFirstName,
+            lastName: holderLastName,
+            birthDate: holderBirthDate,
+            nationality:
+              taxStatus === 'RESIDENT' ? holderNationality || 'Perú' : holderNationality,
+            email: holderEmail,
+            phone: holderPhone,
+            source: 'RESERVATION',
+          },
+          update: {
+            firstName: holderFirstName,
+            lastName: holderLastName,
+            birthDate: holderBirthDate,
+            nationality:
+              taxStatus === 'RESIDENT' ? holderNationality || 'Perú' : holderNationality,
+            email: holderEmail,
+            phone: holderPhone,
+          },
+        });
+      }
+
+      for (const comp of validatedCompanions) {
+        const cleanCompDoc = comp.docNumber.trim().toUpperCase();
+        if (!cleanCompDoc) continue;
+        await prisma.customer.upsert({
+          where: {
+            docType_docNumber: { docType: comp.docType, docNumber: cleanCompDoc },
+          },
+          create: {
+            docType: comp.docType,
+            docNumber: cleanCompDoc,
+            firstName: comp.firstName,
+            lastName: comp.lastName,
+            birthDate: comp.birthDate,
+            nationality: comp.nationality || 'Perú',
+            source: 'RESERVATION',
+          },
+          update: {
+            firstName: comp.firstName,
+            lastName: comp.lastName,
+            birthDate: comp.birthDate,
+            nationality: comp.nationality || 'Perú',
+          },
+        });
+      }
+    } catch (cacheErr) {
+      console.error('Error guardando cliente en caché local:', cacheErr);
+    }
 
     // Si la reserva quedó confirmada y el check-in es hoy, marcar habitación como RESERVED si estaba AVAILABLE
     if (initialStatus === 'CONFIRMED' && checkIn === todayLima && room.status === 'AVAILABLE') {

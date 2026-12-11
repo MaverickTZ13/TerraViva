@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { generateNextVoucherNumber, hasRoomOverlap } from '@/lib/availability';
+import {
+  findGuestOverlap,
+  generateNextVoucherNumber,
+  hasRoomOverlap,
+} from '@/lib/availability';
 import { calculateReservationPricing, round2 } from '@/lib/pricing';
 import {
   evaluateTaxRegime,
@@ -129,6 +133,25 @@ export async function PATCH(
           error:
             'No hay disponibilidad para esta habitación en las nuevas fechas seleccionadas (conflicto de ocupación).',
         },
+        { status: 409 }
+      );
+    }
+
+    // Revalidar que ningún huésped de esta reserva tenga cruce con OTRA reserva activa en las nuevas fechas
+    const guestConflict = await findGuestOverlap({
+      guests: reservation.guests.map((g) => ({
+        docType: g.docType,
+        docNumber: g.docNumber,
+        fullName: `${g.firstName} ${g.lastName}`,
+      })),
+      holderEmail: reservation.holderEmail,
+      checkIn: newCheckIn,
+      checkOut: newCheckOut,
+      excludeReservationId: reservation.id,
+    });
+    if (guestConflict) {
+      return NextResponse.json(
+        { error: guestConflict.message },
         { status: 409 }
       );
     }

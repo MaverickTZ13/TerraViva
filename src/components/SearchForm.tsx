@@ -19,16 +19,8 @@ interface SearchFormProps {
   }) => void;
 }
 
-const LOCATIONS = [
-  { slug: 'all', label: 'Todas las sedes (4)' },
-  { slug: 'trujillo', label: 'Trujillo' },
-  { slug: 'lima-miraflores', label: 'Lima Miraflores' },
-  { slug: 'cusco-centro', label: 'Cusco Centro' },
-  { slug: 'arequipa', label: 'Arequipa' },
-];
-
 export function SearchForm({
-  initialLocation = 'all',
+  initialLocation = 'trujillo',
   initialCheckIn,
   initialCheckOut,
   initialAdults = 1,
@@ -38,7 +30,7 @@ export function SearchForm({
   const router = useRouter();
   const todayLima = getTodayLima();
 
-  const [location, setLocation] = useState(initialLocation);
+  const location = initialLocation === 'all' ? 'trujillo' : initialLocation || 'trujillo';
   const [checkIn, setCheckIn] = useState(initialCheckIn || addDays(todayLima, 1));
   const [checkOut, setCheckOut] = useState(initialCheckOut || addDays(todayLima, 3));
   const [adults, setAdults] = useState(Math.max(1, initialAdults));
@@ -91,23 +83,18 @@ export function SearchForm({
       }`}
     >
       <div className="grid gap-4 md:grid-cols-12 md:items-end">
-        {/* Sede */}
+        {/* Sede única: Tierra Viva Trujillo */}
         <div className="md:col-span-3">
           <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-charcoal-700">
             <MapPin className="h-3.5 w-3.5 text-terracotta-600" />
-            Sede en Perú
+            Hotel
           </label>
-          <select
-            value={location}
-            onChange={(e) => setLocation(e.target.value)}
-            className="w-full rounded-xl border border-sand-300 bg-sand-50 px-3 py-2.5 text-sm font-medium text-charcoal-900 focus:border-terracotta-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-terracotta-500/20"
-          >
-            {LOCATIONS.map((loc) => (
-              <option key={loc.slug} value={loc.slug}>
-                {loc.label}
-              </option>
-            ))}
-          </select>
+          <div className="flex w-full items-center justify-between rounded-xl border border-sand-300 bg-sand-100/80 px-3 py-2.5 text-sm font-bold text-charcoal-900">
+            <span>Trujillo — Urb. El Golf</span>
+            <span className="rounded-md bg-white px-1.5 py-0.5 text-[10px] font-semibold text-olive-700 ring-1 ring-sand-200">
+              20 hab.
+            </span>
+          </div>
         </div>
 
         {/* Check-in */}

@@ -173,3 +173,20 @@ model StaffUser {
   passwordHash String
   createdAt    DateTime  @default(now())
 }
+
+model Customer {
+  id          String   @id @default(cuid())
+  docType     String   // DNI | CE | PASSPORT
+  docNumber   String
+  firstName   String
+  lastName    String
+  birthDate   String?  // YYYY-MM-DD (guardada al confirmar reserva o desde padrón demo)
+  nationality String   @default("Perú")
+  email       String?
+  phone       String?
+  source      String   @default("RENIEC") // RENIEC | RESERVATION | DEMO
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([docType, docNumber])
+}

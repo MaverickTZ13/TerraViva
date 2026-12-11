@@ -20,8 +20,9 @@ async function main() {
   await prisma.staffUser.deleteMany();
   await prisma.location.deleteMany();
   await prisma.complaint.deleteMany();
+  await prisma.customer.deleteMany();
 
-  // 1. Las 4 Sedes oficiales
+  // 1. Sede única oficial: Tierra Viva Trujillo
   const locationsData = [
     {
       slug: 'trujillo',
@@ -30,42 +31,9 @@ async function main() {
       address: 'Av. América Sur 2855, Urb. El Golf, Trujillo',
       phone: '+51 44 608-410',
       description:
-        'Refugio contemporáneo y tranquilo en la Ciudad de la Eterna Primavera, ideal para viajes ejecutivos y escapadas culturales solo para adultos.',
+        'Refugio contemporáneo y tranquilo en la Ciudad de la Eterna Primavera, ideal para viajes ejecutivos y escapadas culturales solo para adultos (+18).',
       imageUrl:
         'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1200&q=80',
-    },
-    {
-      slug: 'lima-miraflores',
-      name: 'Tierra Viva Lima Miraflores',
-      city: 'Lima Miraflores',
-      address: 'Calle Coronel Inclán 290, Miraflores, Lima',
-      phone: '+51 1 445-8920',
-      description:
-        'A pasos del Parque Kennedy y del malecón miraflorino. Diseño cálido peruano, silencio garantizado y atención 24/7 exclusiva para mayores de 18 años.',
-      imageUrl:
-        'https://images.unsplash.com/photo-1551882547-ff40c63fe5fa?auto=format&fit=crop&w=1200&q=80',
-    },
-    {
-      slug: 'cusco-centro',
-      name: 'Tierra Viva Cusco Centro',
-      city: 'Cusco Centro',
-      address: 'Calle Cruz Verde 390, Centro Histórico, Cusco',
-      phone: '+51 84 224-510',
-      description:
-        'Casona republicana restaurada con patio andino y calefacción central, a 3 cuadras de la Plaza de Armas. Descanso sereno para viajeros adultos.',
-      imageUrl:
-        'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1200&q=80',
-    },
-    {
-      slug: 'arequipa',
-      name: 'Tierra Viva Arequipa',
-      city: 'Arequipa',
-      address: 'Calle Jerusalén 208, Cercado, Arequipa',
-      phone: '+51 54 205-740',
-      description:
-        'Arquitectura en sillar blanco con terrazas soleadas y vista hacia el volcán Misti. Ambiente exclusivo para adultos sin ruido ni mascotas.',
-      imageUrl:
-        'https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?auto=format&fit=crop&w=1200&q=80',
     },
   ];
 
@@ -75,7 +43,7 @@ async function main() {
     createdLocations[loc.slug] = { id: created.id, name: created.name };
   }
 
-  // 2. Usuarios del Panel: 1 Administrador General único + 4 Recepcionistas (uno por sede)
+  // 2. Usuarios del Panel: 1 Administrador General + Recepción Tierra Viva Trujillo
   await prisma.staffUser.createMany({
     data: [
       {
@@ -86,27 +54,6 @@ async function main() {
         passwordHash: hashPassword('AdminViva2026!'),
       },
       {
-        email: 'recepcion.lima@tierraviva.pe',
-        name: 'Sofía Quispe — Recepción Lima Miraflores',
-        role: 'RECEPCION',
-        locationId: createdLocations['lima-miraflores'].id,
-        passwordHash: hashPassword('LimaViva2026!'),
-      },
-      {
-        email: 'recepcion.cusco@tierraviva.pe',
-        name: 'Mateo Huamán — Recepción Cusco Centro',
-        role: 'RECEPCION',
-        locationId: createdLocations['cusco-centro'].id,
-        passwordHash: hashPassword('CuscoViva2026!'),
-      },
-      {
-        email: 'recepcion.arequipa@tierraviva.pe',
-        name: 'Lucía Paredes — Recepción Arequipa',
-        role: 'RECEPCION',
-        locationId: createdLocations['arequipa'].id,
-        passwordHash: hashPassword('ArequipaViva2026!'),
-      },
-      {
         email: 'recepcion.trujillo@tierraviva.pe',
         name: 'Diego Rojas — Recepción Trujillo',
         role: 'RECEPCION',
@@ -115,9 +62,9 @@ async function main() {
       },
       {
         email: 'recepcion@tierraviva.pe',
-        name: 'Sofía Quispe — Recepción Lima Miraflores',
+        name: 'Diego Rojas — Recepción Trujillo',
         role: 'RECEPCION',
-        locationId: createdLocations['lima-miraflores'].id,
+        locationId: createdLocations['trujillo'].id,
         passwordHash: hashPassword('TierraViva2026!'),
       },
     ],
@@ -268,7 +215,7 @@ async function main() {
   const today = getTodayLima();
 
   // Reserva 1: Turista extranjero pendiente de validar TAM (D.L. 919 - IGV 0% en hospedaje, 18% en Traslado)
-  const r1Room = roomsByKey['cusco-centro:MATRIMONIAL'];
+  const r1Room = roomsByKey['trujillo:303'];
   const r1Pricing = calculateReservationPricing({
     pricePerNightPen: r1Room.basePricePen,
     nights: 4,
@@ -344,7 +291,7 @@ async function main() {
   await prisma.room.update({ where: { id: r1Room.id }, data: { status: 'RESERVED' } });
 
   // Reserva 2: 2 adultos pendientes de verificación física de identidad +18 en Recepción
-  const r2Room = roomsByKey['lima-miraflores:DOBLE'];
+  const r2Room = roomsByKey['trujillo:202'];
   const r2Pricing = calculateReservationPricing({
     pricePerNightPen: r2Room.basePricePen,
     nights: 2,
@@ -503,8 +450,8 @@ async function main() {
   });
   await prisma.room.update({ where: { id: r3Room.id }, data: { status: 'OCCUPIED' } });
 
-  // Reserva 4: Reserva futura confirmada en Arequipa con cupón BIENVENIDO10 (ideal para probar "Mi Reserva")
-  const r4Room = roomsByKey['arequipa:SUITE'];
+  // Reserva 4: Reserva futura confirmada en Trujillo con cupón BIENVENIDO10 (ideal para probar "Mi Reserva")
+  const r4Room = roomsByKey['trujillo:401'];
   const r4Pricing = calculateReservationPricing({
     pricePerNightPen: r4Room.basePricePen,
     nights: 3,
@@ -586,17 +533,17 @@ async function main() {
   });
 
   // Marcar una habitación en limpieza para mostrar variedad operativa en Recepción
-  const cleaningRoom = roomsByKey['arequipa:SIMPLE'];
+  const cleaningRoom = roomsByKey['trujillo:102'];
   await prisma.room.update({ where: { id: cleaningRoom.id }, data: { status: 'CLEANING' } });
 
-  // 5. Dos registros iniciales en Libro de Reclamaciones
+  // 5. Dos registros iniciales en Libro de Reclamaciones (Sede Trujillo)
   const year = today.slice(0, 4);
   const filed1 = addDays(today, -2);
   await prisma.complaint.create({
     data: {
       code: `LR-${year}-0001`,
       type: 'RECLAMO',
-      locationName: 'Tierra Viva Lima Miraflores',
+      locationName: 'Tierra Viva Trujillo',
       reservationCode: 'TV-8402',
       fullName: 'Jorge Luis Chávez Prado',
       docType: 'DNI',
@@ -617,7 +564,7 @@ async function main() {
     data: {
       code: `LR-${year}-0002`,
       type: 'QUEJA',
-      locationName: 'Tierra Viva Cusco Centro',
+      locationName: 'Tierra Viva Trujillo',
       reservationCode: null,
       fullName: 'Elena Morales Gutiérrez',
       docType: 'DNI',
@@ -633,7 +580,75 @@ async function main() {
     },
   });
 
-  console.log('Seed completado con éxito: 4 sedes, 80 habitaciones (20 por sede, 5 pisos x 4), 4 reservas demo y 2 registros en Libro de Reclamaciones.');
+  // 6. Poblar tabla Customer (caché local de clientes registrados)
+  await prisma.customer.createMany({
+    data: [
+      {
+        docType: 'PASSPORT',
+        docNumber: 'FR9023841A',
+        firstName: 'Claire',
+        lastName: 'Dupont',
+        birthDate: '1989-07-22',
+        nationality: 'Francia',
+        email: 'claire.dupont@example.fr',
+        phone: '+33 6 42 18 90 12',
+        source: 'RESERVATION',
+      },
+      {
+        docType: 'DNI',
+        docNumber: '44819203',
+        firstName: 'Rodrigo',
+        lastName: 'Castillo',
+        birthDate: '1990-03-18',
+        nationality: 'Perú',
+        email: 'rodrigo.castillo@correo.pe',
+        phone: '+51 987 654 321',
+        source: 'RESERVATION',
+      },
+      {
+        docType: 'DNI',
+        docNumber: '72910485',
+        firstName: 'Valeria',
+        lastName: 'Ramos Benites',
+        birthDate: '1993-09-25',
+        nationality: 'Perú',
+        source: 'RESERVATION',
+      },
+      {
+        docType: 'DNI',
+        docNumber: '41203948',
+        firstName: 'Andrés',
+        lastName: 'Villarreal',
+        birthDate: '1985-11-10',
+        nationality: 'Perú',
+        email: 'avillarreal@agroindustriasnorte.pe',
+        phone: '+51 944 210 885',
+        source: 'RESERVATION',
+      },
+      {
+        docType: 'DNI',
+        docNumber: '46908123',
+        firstName: 'Mariana',
+        lastName: 'Torres',
+        birthDate: '1992-06-09',
+        nationality: 'Perú',
+        email: 'mariana.torres@gmail.com',
+        phone: '+51 959 312 770',
+        source: 'RESERVATION',
+      },
+      {
+        docType: 'DNI',
+        docNumber: '47821904',
+        firstName: 'Diego',
+        lastName: 'Lozano Medina',
+        birthDate: '1991-01-29',
+        nationality: 'Perú',
+        source: 'RESERVATION',
+      },
+    ],
+  });
+
+  console.log('Seed completado con éxito: Sede única Tierra Viva Trujillo, 20 habitaciones (5 pisos x 4: 101-504), 4 reservas demo, 6 clientes en caché y 2 registros en Libro de Reclamaciones.');
 }
 
 main()

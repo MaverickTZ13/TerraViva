@@ -207,35 +207,14 @@ interface DashboardData {
 const DEMO_STAFF_ACCOUNTS = [
   {
     label: 'Administrador General (Único)',
-    subtitle: 'Balance por cada sede + gestión total de los 4 hoteles',
+    subtitle: 'Supervisión total y balance financiero de Tierra Viva Trujillo (20 hab.)',
     email: 'admin@tierraviva.pe',
     pass: 'AdminViva2026!',
     isAdmin: true,
   },
   {
-    label: 'Recepción Lima Miraflores',
-    subtitle: 'Solo balance, habitaciones y huéspedes de Lima Miraflores',
-    email: 'recepcion.lima@tierraviva.pe',
-    pass: 'LimaViva2026!',
-    isAdmin: false,
-  },
-  {
-    label: 'Recepción Cusco Centro',
-    subtitle: 'Solo balance, habitaciones y huéspedes de Cusco Centro',
-    email: 'recepcion.cusco@tierraviva.pe',
-    pass: 'CuscoViva2026!',
-    isAdmin: false,
-  },
-  {
-    label: 'Recepción Arequipa',
-    subtitle: 'Solo balance, habitaciones y huéspedes de Arequipa',
-    email: 'recepcion.arequipa@tierraviva.pe',
-    pass: 'ArequipaViva2026!',
-    isAdmin: false,
-  },
-  {
-    label: 'Recepción Trujillo',
-    subtitle: 'Solo balance, habitaciones y huéspedes de Trujillo',
+    label: 'Recepción Tierra Viva Trujillo',
+    subtitle: 'Operación diaria de recepción, Check-in/out y caja de Trujillo (20 hab.)',
     email: 'recepcion.trujillo@tierraviva.pe',
     pass: 'TrujilloViva2026!',
     isAdmin: false,
@@ -778,7 +757,7 @@ export default function ReceptionPage() {
             {isAdmin ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-charcoal-900 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
                 <Crown className="h-3.5 w-3.5" />
-                Administrador General (Acceso Único — 4 Sedes)
+                Administrador General — Tierra Viva Trujillo (20 hab.)
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-terracotta-600 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
@@ -843,30 +822,21 @@ export default function ReceptionPage() {
       {/* DASHBOARD DIARIO Y BALANCE POR SEDE */}
       {dashboard && (
         <>
-          {/* VISTA ADMINISTRADOR GENERAL: Balance individual de cada una de las 4 sedes (no mezclado en global) */}
+          {/* VISTA ADMINISTRADOR GENERAL: Balance de Tierra Viva Trujillo (20 hab.) */}
           {isAdmin && dashboard.branchBalances && dashboard.branchBalances.length > 0 && (
             <section className="no-print mt-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-serif text-xl font-bold text-charcoal-900">
-                    Balance Individual por Sede ({dashboard.branchBalances.length} hoteles)
+                    Balance Financiero y Operativo — Tierra Viva Trujillo
                   </h2>
                   <p className="text-xs text-charcoal-700">
-                    Cada tarjeta muestra el balance financiero y operativo independiente de su sede. Haz clic en una sede para filtrar todo el panel.
+                    Resumen consolidado de las 20 habitaciones (5 pisos: 101–504), caja cobrada y saldo pendiente por cobrar.
                   </p>
                 </div>
-                {locationFilter !== 'ALL' && (
-                  <button
-                    type="button"
-                    onClick={() => setLocationFilter('ALL')}
-                    className="rounded-xl border border-charcoal-900 bg-white px-3.5 py-1.5 text-xs font-bold text-charcoal-900 hover:bg-sand-100"
-                  >
-                    Ver comparativo de las 4 sedes
-                  </button>
-                )}
               </div>
 
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+              <div className="grid gap-4 md:grid-cols-1">
                 {dashboard.branchBalances.map((branch) => {
                   const isSelected = locationFilter === branch.slug;
                   return (
@@ -975,8 +945,9 @@ export default function ReceptionPage() {
                 })}
               </div>
 
-              {/* Resumen Consolidado del Administrador (solo referencia ejecutiva debajo de las 4 sedes) */}
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-charcoal-900/15 bg-charcoal-900 px-5 py-4 text-white">
+              {/* Resumen Consolidado del Administrador (solo cuando existen múltiples sedes) */}
+              {dashboard.branchBalances.length > 1 && (
+                <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-charcoal-900/15 bg-charcoal-900 px-5 py-4 text-white">
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-widest text-amber-300">
                     Consolidado Cadena Tierra Viva (Suma de las 4 sedes)
@@ -1015,6 +986,7 @@ export default function ReceptionPage() {
                   </div>
                 </div>
               </div>
+              )}
             </section>
           )}
 
@@ -1207,7 +1179,7 @@ export default function ReceptionPage() {
                   placeholder="Buscar por código (ej. TV-8401), nombre o documento..."
                   className="w-full rounded-xl border border-sand-300 bg-white px-4 py-2 text-sm sm:max-w-md"
                 />
-                {isAdmin && (
+                {isAdmin && dashboard.locations.length > 1 && (
                   <select
                     value={locationFilter}
                     onChange={(e) => setLocationFilter(e.target.value)}
@@ -1641,13 +1613,13 @@ export default function ReceptionPage() {
                   Inventario organizado por sede y piso (<strong>20 habitaciones por hotel, 4 por piso</strong>: 101–104 hasta 501–504). Cambia el estado operativo en tiempo real.
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {isAdmin && (
+                  {isAdmin && dashboard.locations.length > 1 && (
                     <select
                       value={locationFilter}
                       onChange={(e) => setLocationFilter(e.target.value)}
                       className="rounded-xl border border-sand-300 bg-white px-3.5 py-2 text-sm"
                     >
-                      <option value="ALL">Todas las sedes (80 hab.)</option>
+                      <option value="ALL">Todas las sedes</option>
                       {dashboard.locations.map((loc) => (
                         <option key={loc.id} value={loc.slug}>
                           {loc.name} (20 hab.)

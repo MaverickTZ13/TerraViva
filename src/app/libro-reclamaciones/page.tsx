@@ -31,16 +31,11 @@ interface SubmittedComplaint {
   deadlineDate: string;
 }
 
-const LOCATIONS = [
-  'Tierra Viva Trujillo',
-  'Tierra Viva Lima Miraflores',
-  'Tierra Viva Cusco Centro',
-  'Tierra Viva Arequipa',
-];
+const LOCATIONS = ['Tierra Viva Trujillo'];
 
 export default function LibroReclamacionesPage() {
   const [type, setType] = useState<'RECLAMO' | 'QUEJA'>('RECLAMO');
-  const [locationName, setLocationName] = useState(LOCATIONS[1]);
+  const [locationName, setLocationName] = useState(LOCATIONS[0]);
   const [reservationCode, setReservationCode] = useState('');
   const [fullName, setFullName] = useState('');
   const [docType, setDocType] = useState('DNI');

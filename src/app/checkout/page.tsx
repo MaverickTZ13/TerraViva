@@ -161,6 +161,7 @@ function CheckoutContent() {
   const [dniLookupMsg, setDniLookupMsg] = useState('');
   const [holderReniecLocked, setHolderReniecLocked] = useState(false);
   const [holderBirthDateLocked, setHolderBirthDateLocked] = useState(false);
+  const [guestOverlapError, setGuestOverlapError] = useState('');
 
   // Acompañantes (cuando adultsCount >= 2)
   const [companions, setCompanions] = useState<CompanionForm[]>(() =>
@@ -278,6 +279,7 @@ function CheckoutContent() {
     setHolderBirthDate('');
     setHolderNationality('Perú');
     setDniLookupMsg('');
+    setGuestOverlapError('');
   };
 
   const resetCompanionReniec = (idx: number) => {
@@ -298,6 +300,7 @@ function CheckoutContent() {
       )
     );
     setCompanionLookupMsg((prev) => ({ ...prev, [idx]: '' }));
+    setGuestOverlapError('');
   };
 
   const resetRucSunat = () => {
@@ -540,10 +543,23 @@ function CheckoutContent() {
 
     setLookingUpDniFor(target);
     try {
-      const res = await fetch(`/api/demo-dni?dni=${encodeURIComponent(clean)}`);
+      const lookupDocType =
+        target === 'holder'
+          ? taxStatus === 'FOREIGN_TOURIST'
+            ? 'PASSPORT'
+            : holderDocType
+          : companions[target]?.docType || 'DNI';
+
+      const qs = new URLSearchParams({
+        dni: clean,
+        docType: lookupDocType,
+        checkIn,
+        checkOut,
+      });
+      const res = await fetch(`/api/demo-dni?${qs.toString()}`);
       const data = await res.json();
       if (!res.ok || !data.record) {
-        const errText = data.error || 'DNI no encontrado.';
+        const errText = data.error || 'Documento no encontrado.';
         if (target === 'holder') {
           setDniLookupMsg(errText);
         } else {
@@ -552,22 +568,43 @@ function CheckoutContent() {
         return;
       }
 
+      if (data.overlapConflict?.message) {
+        setGuestOverlapError(data.overlapConflict.message);
+      } else {
+        setGuestOverlapError('');
+      }
+
       const rec = data.record as {
         dni: string;
+        docType?: DocType;
+        docNumber?: string;
         firstName: string;
         lastName: string;
         birthDate: string | null;
         nationality: string;
+        email?: string | null;
+        phone?: string | null;
         birthDateProvided?: boolean;
       };
 
+      const sourceLabel =
+        data.source === 'DB_CACHE'
+          ? 'Cliente frecuente recuperado de BD local — sin consumir RENIEC'
+          : data.source === 'RENIEC_LIVE'
+            ? 'RENIEC en vivo — guardado en BD local'
+            : 'Demo';
+
       if (target === 'holder') {
-        setTaxStatus('RESIDENT');
-        setHolderDocType('DNI');
-        setHolderDocNumber(rec.dni);
+        if (lookupDocType === 'DNI') {
+          setTaxStatus('RESIDENT');
+          setHolderDocType('DNI');
+        }
+        setHolderDocNumber(rec.docNumber || rec.dni);
         setHolderFirstName(rec.firstName);
         setHolderLastName(rec.lastName);
         setHolderNationality(rec.nationality || 'Perú');
+        if (rec.email && !holderEmail) setHolderEmail(rec.email);
+        if (rec.phone && !holderPhone) setHolderPhone(rec.phone);
         setHolderReniecLocked(true);
         setHolderBirthDateLocked(Boolean(rec.birthDate));
         setCardHolder(`${rec.firstName} ${rec.lastName}`);
@@ -576,12 +613,12 @@ function CheckoutContent() {
           const age = calculateAgeExact(rec.birthDate, todayLima);
           setDniLookupMsg(
             age >= 18
-              ? `✓ DNI ${rec.dni} validado (${data.source === 'RENIEC_LIVE' ? 'RENIEC en vivo' : 'Demo'}): ${rec.firstName} ${rec.lastName} (${age} años). Datos bloqueados contra edición.`
-              : `DNI ${rec.dni}: ${rec.firstName} ${rec.lastName} — MENOR DE EDAD (${age} años). Reserva bloqueada por política +18.`
+              ? `✓ ${lookupDocType} ${rec.docNumber || rec.dni} validado (${sourceLabel}): ${rec.firstName} ${rec.lastName} (${age} años). Datos bloqueados contra edición.`
+              : `${lookupDocType} ${rec.docNumber || rec.dni}: ${rec.firstName} ${rec.lastName} — MENOR DE EDAD (${age} años). Reserva bloqueada por política +18.`
           );
         } else {
           setDniLookupMsg(
-            `✓ DNI ${rec.dni} validado en RENIEC: ${rec.firstName} ${rec.lastName} (datos bloqueados). Ingresa tu Fecha de Nacimiento para confirmar mayoría de edad (+18).`
+            `✓ ${lookupDocType} ${rec.docNumber || rec.dni} validado (${sourceLabel}): ${rec.firstName} ${rec.lastName} (datos bloqueados). Ingresa tu Fecha de Nacimiento para confirmar mayoría de edad (+18).`
           );
         }
       } else {
@@ -590,8 +627,8 @@ function CheckoutContent() {
             idx === target
               ? {
                   ...c,
-                  docType: 'DNI',
-                  docNumber: rec.dni,
+                  docType: lookupDocType,
+                  docNumber: rec.docNumber || rec.dni,
                   firstName: rec.firstName,
                   lastName: rec.lastName,
                   nationality: rec.nationality || 'Perú',
@@ -605,8 +642,8 @@ function CheckoutContent() {
         setCompanionLookupMsg((prev) => ({
           ...prev,
           [target]: rec.birthDate
-            ? `✓ DNI ${rec.dni} validado: ${rec.firstName} ${rec.lastName} (datos bloqueados).`
-            : `✓ Validado en RENIEC: ${rec.firstName} ${rec.lastName} (datos bloqueados). Ingresa la Fecha de Nacimiento (+18).`,
+            ? `✓ ${lookupDocType} ${rec.docNumber || rec.dni} validado (${sourceLabel}): ${rec.firstName} ${rec.lastName} (datos bloqueados).`
+            : `✓ Validado (${sourceLabel}): ${rec.firstName} ${rec.lastName} (datos bloqueados). Ingresa la Fecha de Nacimiento (+18).`,
         }));
       }
     } catch {
@@ -1444,7 +1481,10 @@ function CheckoutContent() {
                     value={holderDocNumber}
                     readOnly={holderReniecLocked}
                     onChange={(e) => {
-                      if (!holderReniecLocked) setHolderDocNumber(e.target.value);
+                      if (!holderReniecLocked) {
+                        setHolderDocNumber(e.target.value);
+                        if (guestOverlapError) setGuestOverlapError('');
+                      }
                     }}
                     placeholder={
                       taxStatus === 'FOREIGN_TOURIST' || holderDocType === 'PASSPORT'
@@ -2236,6 +2276,13 @@ function CheckoutContent() {
               </div>
             )}
 
+            {guestOverlapError && (
+              <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-400 bg-red-50 p-3.5 text-xs font-semibold text-red-800">
+                <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+                <span>{guestOverlapError}</span>
+              </div>
+            )}
+
             {submitError && (
               <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-300 bg-red-50 p-3.5 text-xs font-semibold text-red-800">
                 <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
@@ -2245,7 +2292,7 @@ function CheckoutContent() {
 
             <button
               type="submit"
-              disabled={submitting || redirectingToFlow || anyMinorDetected}
+              disabled={submitting || redirectingToFlow || anyMinorDetected || Boolean(guestOverlapError)}
               className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-terracotta-600 px-6 py-3.5 text-base font-bold text-white shadow-sm transition-colors hover:bg-terracotta-700 disabled:cursor-not-allowed disabled:bg-sand-300 disabled:text-charcoal-700"
             >
               {redirectingToFlow ? (

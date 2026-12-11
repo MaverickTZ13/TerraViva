@@ -47,7 +47,7 @@ function RoomsCatalogContent() {
   const router = useRouter();
   const today = getTodayLima();
 
-  const location = searchParams.get('location') || 'all';
+  const location = 'trujillo';
   const checkIn = searchParams.get('checkIn') || addDays(today, 1);
   const checkOut = searchParams.get('checkOut') || addDays(today, 3);
   const adults = Math.max(1, Number(searchParams.get('adults') || '1'));
@@ -196,7 +196,7 @@ function RoomsCatalogContent() {
       {loading && (
         <div className="mt-12 flex flex-col items-center justify-center py-12 text-charcoal-700">
           <Loader2 className="h-8 w-8 animate-spin text-terracotta-600" />
-          <p className="mt-3 text-sm">Verificando disponibilidad real en nuestras sedes...</p>
+          <p className="mt-3 text-sm">Verificando disponibilidad real en Tierra Viva Trujillo (20 habitaciones)...</p>
         </div>
       )}
 
@@ -217,7 +217,7 @@ function RoomsCatalogContent() {
             No encontramos habitaciones disponibles con esos criterios
           </h2>
           <p className="mt-2 text-sm text-charcoal-700">
-            Prueba cambiando las fechas, seleccionando &quot;Todas las sedes&quot; o ajustando la categoría de habitación.
+            Prueba cambiando las fechas, eligiendo otro piso o ajustando la categoría de habitación en Tierra Viva Trujillo.
           </p>
         </div>
       )}

@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { formatDatePE } from '@/lib/peru-dates';
 
 /**
  * Dos rangos de fechas [checkInA, checkOutA) y [checkInB, checkOutB) se solapan si y solo si:
@@ -27,6 +28,136 @@ export async function hasRoomOverlap(params: {
   });
 
   return Boolean(overlapping);
+}
+
+export interface GuestOverlapConflict {
+  guestName: string;
+  docType: string;
+  docNumber: string;
+  reservationCode: string;
+  roomNumber: string;
+  roomName: string;
+  checkIn: string;
+  checkOut: string;
+  message: string;
+}
+
+/**
+ * Verifica si algún huésped (titular o acompañante) ya cuenta con otra reserva activa
+ * (CONFIRMED o CHECKED_IN) cuyas fechas se cruzan con [checkIn, checkOut).
+ * Impide que una misma persona registre o figure en dos habitaciones simultáneamente.
+ */
+export async function findGuestOverlap(params: {
+  guests: Array<{ docType: string; docNumber: string; fullName?: string }>;
+  holderEmail?: string;
+  checkIn: string;
+  checkOut: string;
+  excludeReservationId?: string;
+}): Promise<GuestOverlapConflict | null> {
+  const docMap = new Map<string, { docType: string; docNumber: string; fullName?: string }>();
+  for (const g of params.guests) {
+    const cleanNum = (g.docNumber || '').trim().toUpperCase();
+    const cleanType = (g.docType || 'DNI').trim().toUpperCase();
+    if (!cleanNum || cleanNum === 'PENDIENTE_CHECKIN') continue;
+    docMap.set(`${cleanType}:${cleanNum}`, {
+      docType: cleanType,
+      docNumber: cleanNum,
+      fullName: g.fullName,
+    });
+  }
+
+  const normalizedEmail = (params.holderEmail || '').trim().toLowerCase();
+  if (docMap.size === 0 && !normalizedEmail) {
+    return null;
+  }
+
+  const overlappingReservations = await prisma.reservation.findMany({
+    where: {
+      status: { in: ['CONFIRMED', 'CHECKED_IN'] },
+      ...(params.excludeReservationId
+        ? { id: { not: params.excludeReservationId } }
+        : {}),
+      AND: [
+        { checkIn: { lt: params.checkOut } },
+        { checkOut: { gt: params.checkIn } },
+      ],
+    },
+    include: {
+      room: { select: { roomNumber: true, name: true } },
+      guests: {
+        select: {
+          firstName: true,
+          lastName: true,
+          docType: true,
+          docNumber: true,
+        },
+      },
+    },
+  });
+
+  for (const res of overlappingReservations) {
+    // 1. Revisar coincidencia por documento en todos los ocupantes registrados (titular + acompañantes)
+    for (const g of res.guests) {
+      const gNum = (g.docNumber || '').trim().toUpperCase();
+      const gType = (g.docType || 'DNI').trim().toUpperCase();
+      if (!gNum || gNum === 'PENDIENTE_CHECKIN') continue;
+      const key = `${gType}:${gNum}`;
+      if (docMap.has(key)) {
+        const guestName = `${g.firstName} ${g.lastName}`.trim();
+        return {
+          guestName,
+          docType: gType,
+          docNumber: gNum,
+          reservationCode: res.code,
+          roomNumber: res.room.roomNumber,
+          roomName: res.room.name,
+          checkIn: res.checkIn,
+          checkOut: res.checkOut,
+          message: `Reserva bloqueada por cruce de fechas: el huésped ${guestName} (${gType} ${gNum}) ya cuenta con la reserva activa ${res.code} (Hab. #${res.room.roomNumber}) del ${formatDatePE(res.checkIn)} al ${formatDatePE(res.checkOut)}. Un mismo huésped no puede reservar otra habitación en fechas superpuestas.`,
+        };
+      }
+    }
+
+    // 2. Revisar documento directo del titular (respaldo)
+    const hNum = (res.holderDocNumber || '').trim().toUpperCase();
+    const hType = (res.holderDocType || 'DNI').trim().toUpperCase();
+    if (hNum && docMap.has(`${hType}:${hNum}`)) {
+      const guestName = `${res.holderFirstName} ${res.holderLastName}`.trim();
+      return {
+        guestName,
+        docType: hType,
+        docNumber: hNum,
+        reservationCode: res.code,
+        roomNumber: res.room.roomNumber,
+        roomName: res.room.name,
+        checkIn: res.checkIn,
+        checkOut: res.checkOut,
+        message: `Reserva bloqueada por cruce de fechas: el titular ${guestName} (${hType} ${hNum}) ya cuenta con la reserva activa ${res.code} (Hab. #${res.room.roomNumber}) del ${formatDatePE(res.checkIn)} al ${formatDatePE(res.checkOut)}.`,
+      };
+    }
+
+    // 3. Si es Boleta Simple sin documento, impedir doble reserva cruzada por el mismo correo
+    if (
+      docMap.size === 0 &&
+      normalizedEmail &&
+      res.holderEmail.trim().toLowerCase() === normalizedEmail
+    ) {
+      const guestName = `${res.holderFirstName} ${res.holderLastName}`.trim();
+      return {
+        guestName,
+        docType: 'EMAIL',
+        docNumber: normalizedEmail,
+        reservationCode: res.code,
+        roomNumber: res.room.roomNumber,
+        roomName: res.room.name,
+        checkIn: res.checkIn,
+        checkOut: res.checkOut,
+        message: `Reserva bloqueada por cruce de fechas: el correo ${normalizedEmail} ya registra la reserva activa ${res.code} (Hab. #${res.room.roomNumber}) del ${formatDatePE(res.checkIn)} al ${formatDatePE(res.checkOut)}.`,
+      };
+    }
+  }
+
+  return null;
 }
 
 /**
