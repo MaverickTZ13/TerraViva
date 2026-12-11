@@ -86,6 +86,23 @@ export async function PATCH(
     }
 
     const todayLima = getTodayLima();
+    if (todayLima >= reservation.checkOut) {
+      return NextResponse.json(
+        {
+          error:
+            'La fecha de estadía de esta reserva ya venció y no puede modificarse en línea. Contacte a Recepción.',
+        },
+        { status: 400 }
+      );
+    }
+
+    if (newCheckIn === reservation.checkIn && newCheckOut === reservation.checkOut) {
+      return NextResponse.json(
+        { error: 'Las nuevas fechas ingresadas son iguales a las actuales de tu reserva.' },
+        { status: 400 }
+      );
+    }
+
     const dateVal = validateStayDates(newCheckIn, newCheckOut, todayLima);
     if (!dateVal.valid) {
       return NextResponse.json({ error: dateVal.error }, { status: 400 });
@@ -317,6 +334,17 @@ export async function DELETE(
       );
     }
 
+    const todayLima = getTodayLima();
+    if (todayLima >= reservation.checkOut) {
+      return NextResponse.json(
+        {
+          error:
+            'La fecha de estadía de esta reserva ya venció y no puede cancelarse en línea. Contacte a Recepción.',
+        },
+        { status: 400 }
+      );
+    }
+
     const updated = await prisma.reservation.update({
       where: { id: reservation.id },
       data: {
@@ -329,11 +357,22 @@ export async function DELETE(
       },
     });
 
-    if (reservation.room.status === 'RESERVED') {
-      await prisma.room.update({
-        where: { id: reservation.roomId },
-        data: { status: 'AVAILABLE' },
+    if (reservation.checkIn === todayLima && reservation.room.status === 'RESERVED') {
+      const anotherToday = await prisma.reservation.findFirst({
+        where: {
+          roomId: reservation.roomId,
+          id: { not: reservation.id },
+          status: 'CONFIRMED',
+          checkIn: todayLima,
+        },
+        select: { id: true },
       });
+      if (!anotherToday) {
+        await prisma.room.update({
+          where: { id: reservation.roomId },
+          data: { status: 'AVAILABLE' },
+        });
+      }
     }
 
     return NextResponse.json({

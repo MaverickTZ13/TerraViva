@@ -5,6 +5,95 @@
 
 export const PERU_TIMEZONE = 'America/Lima';
 
+/** Hora oficial de ingreso hotelero en Tierra Viva Hoteles (15:00 h hora Lima) */
+export const CHECK_IN_HOUR_LIMA = 15;
+/** Hora estándar de salida hotelera (12:00 h hora Lima; Late Check-out 16:00 h) */
+export const CHECK_OUT_HOUR_LIMA = 12;
+
+export interface LimaNowParts {
+  dateStr: string;
+  hour: number;
+  minute: number;
+  timeStr: string;
+}
+
+/**
+ * Devuelve fecha (YYYY-MM-DD), hora (0-23) y minuto (0-59) actuales estrictamente en America/Lima.
+ */
+export function getLimaNowParts(date: Date = new Date()): LimaNowParts {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: PERU_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+
+  const get = (type: string) => parts.find((p) => p.type === type)?.value || '00';
+  const year = get('year');
+  const month = get('month');
+  const day = get('day');
+  const hourNum = Number(get('hour')) % 24;
+  const minuteNum = Number(get('minute'));
+
+  const hourStr = String(hourNum).padStart(2, '0');
+  const minuteStr = String(minuteNum).padStart(2, '0');
+
+  return {
+    dateStr: `${year}-${month}-${day}`,
+    hour: hourNum,
+    minute: minuteNum,
+    timeStr: `${hourStr}:${minuteStr}`,
+  };
+}
+
+export interface CheckInWindowResult {
+  allowed: boolean;
+  code: 'OK' | 'TOO_EARLY_DATE' | 'TOO_EARLY_TIME' | 'EXPIRED';
+  reason?: string;
+}
+
+/**
+ * Evalúa si una reserva se encuentra dentro de la ventana válida de fecha y hora de Check-in
+ * en zona horaria America/Lima:
+ * - Antes de la fecha de check-in -> BLOQUEADO
+ * - El mismo día antes de las 15:00 h -> BLOQUEADO
+ * - A partir del día de check-out (inclusive) -> BLOQUEADO (vencida / No-Show)
+ */
+export function evaluateCheckInWindow(
+  checkIn: string,
+  checkOut: string,
+  now: LimaNowParts = getLimaNowParts()
+): CheckInWindowResult {
+  if (now.dateStr < checkIn) {
+    return {
+      allowed: false,
+      code: 'TOO_EARLY_DATE',
+      reason: `Check-in bloqueado por fecha: el ingreso está programado para el ${formatDatePE(checkIn)} a partir de las ${String(CHECK_IN_HOUR_LIMA).padStart(2, '0')}:00 h (hoy es ${formatDatePE(now.dateStr)}, hora Lima).`,
+    };
+  }
+
+  if (now.dateStr >= checkOut) {
+    return {
+      allowed: false,
+      code: 'EXPIRED',
+      reason: `Reserva vencida (No-Show): la fecha de salida era el ${formatDatePE(checkOut)}. No procede Check-in; debe cancelar la reserva.`,
+    };
+  }
+
+  if (now.dateStr === checkIn && now.hour < CHECK_IN_HOUR_LIMA) {
+    return {
+      allowed: false,
+      code: 'TOO_EARLY_TIME',
+      reason: `Check-in bloqueado por horario: el ingreso se habilita hoy a partir de las ${String(CHECK_IN_HOUR_LIMA).padStart(2, '0')}:00 h (hora actual en Lima: ${now.timeStr} h).`,
+    };
+  }
+
+  return { allowed: true, code: 'OK' };
+}
+
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 export function isValidIsoDate(dateStr: string): boolean {

@@ -25,6 +25,26 @@ export async function PATCH(
       );
     }
 
+    // Impedir liberar/cambiar una habitación que tiene un huésped con Check-in activo
+    if (status !== 'OCCUPIED') {
+      const activeStay = await prisma.reservation.findFirst({
+        where: {
+          roomId: id,
+          status: 'CHECKED_IN',
+        },
+        select: { code: true, holderFirstName: true, holderLastName: true },
+      });
+
+      if (activeStay) {
+        return NextResponse.json(
+          {
+            error: `Operación bloqueada: esta habitación tiene una estadía activa (${activeStay.code} — ${activeStay.holderFirstName} ${activeStay.holderLastName}). Registre primero el Check-out de la reserva.`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     const updated = await prisma.room.update({
       where: { id },
       data: { status },

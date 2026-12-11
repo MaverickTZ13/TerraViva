@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getStaffSession } from '@/lib/auth';
-import { getTodayLima } from '@/lib/peru-dates';
+import { getLimaNowParts } from '@/lib/peru-dates';
 import { round2 } from '@/lib/pricing';
 
 export async function GET() {
@@ -11,7 +11,8 @@ export async function GET() {
   }
 
   try {
-    const todayLima = getTodayLima();
+    const limaNow = getLimaNowParts();
+    const todayLima = limaNow.dateStr;
 
     const [locations, rooms, reservations, complaints] = await Promise.all([
       prisma.location.findMany({ orderBy: { city: 'asc' } }),
@@ -91,6 +92,7 @@ export async function GET() {
 
     return NextResponse.json({
       todayLima,
+      limaNow,
       metrics: {
         totalRooms,
         occupiedRooms,

@@ -5,10 +5,12 @@ import Link from 'next/link';
 import {
   AlertCircle,
   AlertTriangle,
+  Banknote,
   BedDouble,
   BookOpenCheck,
   CheckCircle2,
   ClipboardList,
+  Clock,
   Download,
   FileText,
   KeyRound,
@@ -25,8 +27,11 @@ import { PriceDisplay } from '@/components/PriceDisplay';
 import {
   calculateAgeExact,
   daysBetween,
+  evaluateCheckInWindow,
   formatDatePE,
+  getLimaNowParts,
   getTodayLima,
+  type LimaNowParts,
 } from '@/lib/peru-dates';
 
 interface StaffUser {
@@ -140,6 +145,7 @@ interface ComplaintItem {
 
 interface DashboardData {
   todayLima: string;
+  limaNow?: LimaNowParts;
   metrics: {
     totalRooms: number;
     occupiedRooms: number;
@@ -185,6 +191,7 @@ export default function ReceptionPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [limaNow, setLimaNow] = useState<LimaNowParts>(() => getLimaNowParts());
 
   // Estado local de checkboxes + TAM por reserva para desbloquear Check-in
   const [checkInForms, setCheckInForms] = useState<Record<string, CheckInFormState>>({});
@@ -201,6 +208,11 @@ export default function ReceptionPage() {
       }
       const data: DashboardData = await res.json();
       setDashboard(data);
+      if (data.limaNow) {
+        setLimaNow(data.limaNow);
+      } else {
+        setLimaNow(getLimaNowParts());
+      }
 
       // Inicializar formularios de verificación para cada reserva
       setCheckInForms((prev) => {
@@ -255,6 +267,14 @@ export default function ReceptionPage() {
     }
   }, [staffUser, loadDashboard]);
 
+  // Actualizar reloj oficial America/Lima cada 30 segundos para habilitar/bloquear Check-in a las 15:00 h
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setLimaNow(getLimaNowParts());
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError('');
@@ -307,7 +327,7 @@ export default function ReceptionPage() {
 
   const handleReservationAction = async (
     reservation: ReservationItem,
-    action: 'CHECK_IN' | 'CHECK_OUT' | 'CANCEL' | 'RELIQUIDATE_IGV18'
+    action: 'CHECK_IN' | 'CHECK_OUT' | 'CANCEL' | 'RELIQUIDATE_IGV18' | 'SETTLE_BALANCE'
   ) => {
     setBusyId(reservation.id);
     setToast(null);
@@ -590,8 +610,9 @@ export default function ReceptionPage() {
       {/* Cabecera */}
       <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <span className="text-xs font-bold uppercase tracking-widest text-olive-600">
-            Operación Hotelera • Hora Lima ({dashboard?.todayLima || getTodayLima()})
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-olive-600">
+            <Clock className="h-3.5 w-3.5" />
+            Operación Hotelera • Lima: {formatDatePE(limaNow.dateStr || dashboard?.todayLima || getTodayLima())} • {limaNow.timeStr} h (Check-in oficial desde 15:00 h)
           </span>
           <h1 className="font-serif text-3xl font-bold text-charcoal-900">
             Panel Administrativo de Recepción
@@ -795,9 +816,21 @@ export default function ReceptionPage() {
                       : null;
 
                   // Regla de bloqueo estricto en botón "Confirmar Check-in":
-                  // 1) Siempre requiere idVerifiedAllAdults === true
-                  // 2) Si igvExempt === true, también requiere tamVerified === true, tamCode >= 4, fecha válida y <= 60 días
+                  // 1) Fecha y hora oficial de ingreso en America/Lima (>= checkIn 15:00 h y < checkOut)
+                  // 2) Habitación lista (no puede estar Ocupada ni En Limpieza)
+                  // 3) Siempre requiere idVerifiedAllAdults === true (ESNNA +18)
+                  // 4) Si igvExempt === true, requiere tamVerified === true, tamCode >= 4, fecha válida y <= 60 días
+                  const checkInWindow = evaluateCheckInWindow(
+                    res.checkIn,
+                    res.checkOut,
+                    limaNow
+                  );
+                  const roomReadyForCheckIn =
+                    res.room.status !== 'OCCUPIED' && res.room.status !== 'CLEANING';
+
                   const canConfirmCheckIn =
+                    checkInWindow.allowed &&
+                    roomReadyForCheckIn &&
                     form.idVerifiedAllAdults &&
                     (!res.igvExempt ||
                       (form.tamVerified &&
@@ -898,9 +931,57 @@ export default function ReceptionPage() {
                         </div>
                       </div>
 
+                      {/* AVISO PARA RESERVAS CON PAGO PENDIENTE EN FLOW */}
+                      {res.status === 'PENDING_PAYMENT' && (
+                        <div className="mt-4 flex flex-col gap-3 rounded-xl border border-purple-200 bg-purple-50/70 p-4 text-xs text-purple-900 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="flex items-start gap-2">
+                            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-purple-700" />
+                            <span>
+                              <strong>Pago pendiente en Flow (S/ 1.00 referencial):</strong> esta reserva aún no se ha confirmado y no bloquea la habitación ni permite Check-in hasta acreditarse el pago.
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={busyId === res.id}
+                            onClick={() => handleReservationAction(res, 'CANCEL')}
+                            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                          >
+                            Anular orden pendiente
+                          </button>
+                        </div>
+                      )}
+
                       {/* CONTROLES DE VERIFICACIÓN OBLIGATORIA PARA CHECK-IN */}
                       {res.status === 'CONFIRMED' && (
                         <div className="mt-4 space-y-3 rounded-xl border border-sand-200 bg-sand-50 p-4">
+                          {/* Alerta de bloqueo por fecha/hora oficial de Check-in (15:00 h Lima) */}
+                          {!checkInWindow.allowed && (
+                            <div
+                              className={`flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
+                                checkInWindow.code === 'EXPIRED'
+                                  ? 'border-red-300 bg-red-50 text-red-800'
+                                  : 'border-amber-300 bg-amber-50 text-amber-900'
+                              }`}
+                            >
+                              <Clock className="mt-0.5 h-4 w-4 shrink-0" />
+                              <span>{checkInWindow.reason}</span>
+                            </div>
+                          )}
+
+                          {/* Alerta si la habitación sigue Ocupada o En Limpieza */}
+                          {checkInWindow.allowed && !roomReadyForCheckIn && (
+                            <div className="flex items-start gap-2.5 rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-800">
+                              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                              <span>
+                                Habitación #{res.room.roomNumber} no lista para ingreso: estado actual{' '}
+                                <strong>
+                                  {res.room.status === 'OCCUPIED' ? 'Ocupada' : 'En Limpieza'}
+                                </strong>
+                                . Libérala en la pestaña &quot;Gestión de Habitaciones&quot; antes de confirmar Check-in.
+                              </span>
+                            </div>
+                          )}
+
                           {/* Checklist ESNNA +18 obligatorio */}
                           <label className="flex cursor-pointer items-start gap-2.5 text-xs font-semibold text-charcoal-900">
                             <input
@@ -1022,6 +1103,18 @@ export default function ReceptionPage() {
                               Confirmar Check-in
                             </button>
 
+                            {res.pendingBalancePen > 0.009 && (
+                              <button
+                                type="button"
+                                disabled={busyId === res.id}
+                                onClick={() => handleReservationAction(res, 'SETTLE_BALANCE')}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-charcoal-900 px-4 py-2 text-xs font-bold text-white hover:bg-charcoal-800 disabled:opacity-50"
+                              >
+                                <Banknote className="h-3.5 w-3.5" />
+                                Registrar Cobro de Saldo (S/ {res.pendingBalancePen.toFixed(2)})
+                              </button>
+                            )}
+
                             {res.igvExempt && (
                               <button
                                 type="button"
@@ -1048,26 +1141,48 @@ export default function ReceptionPage() {
 
                       {/* Acciones para CHECKED_IN */}
                       {res.status === 'CHECKED_IN' && (
-                        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-sand-100 pt-3">
-                          <button
-                            type="button"
-                            disabled={busyId === res.id}
-                            onClick={() => handleReservationAction(res, 'CHECK_OUT')}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-charcoal-900 px-4 py-2 text-xs font-bold text-white hover:bg-charcoal-800 disabled:opacity-50"
-                          >
-                            Registrar Check-out (enviar habitación a Limpieza)
-                          </button>
-
-                          {res.igvExempt && (
+                        <div className="mt-4 space-y-2.5 border-t border-sand-100 pt-3">
+                          {res.pendingBalancePen > 0.009 && (
+                            <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+                              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                              <span>
+                                Check-out bloqueado por saldo pendiente de{' '}
+                                <strong>S/ {res.pendingBalancePen.toFixed(2)}</strong>. Registra el cobro en Recepción antes de finalizar la estadía.
+                              </span>
+                            </div>
+                          )}
+                          <div className="flex flex-wrap items-center gap-2">
+                            {res.pendingBalancePen > 0.009 && (
+                              <button
+                                type="button"
+                                disabled={busyId === res.id}
+                                onClick={() => handleReservationAction(res, 'SETTLE_BALANCE')}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-olive-600 px-4 py-2 text-xs font-bold text-white hover:bg-olive-700 disabled:opacity-50"
+                              >
+                                <Banknote className="h-3.5 w-3.5" />
+                                Registrar Cobro de Saldo (S/ {res.pendingBalancePen.toFixed(2)})
+                              </button>
+                            )}
                             <button
                               type="button"
-                              disabled={busyId === res.id}
-                              onClick={() => handleReservationAction(res, 'RELIQUIDATE_IGV18')}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-terracotta-500/40 bg-terracotta-50 px-3.5 py-2 text-xs font-bold text-terracotta-700 hover:bg-terracotta-100"
+                              disabled={busyId === res.id || res.pendingBalancePen > 0.009}
+                              onClick={() => handleReservationAction(res, 'CHECK_OUT')}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-charcoal-900 px-4 py-2 text-xs font-bold text-white hover:bg-charcoal-800 disabled:cursor-not-allowed disabled:bg-sand-300 disabled:text-charcoal-700"
                             >
-                              Re-liquidar con IGV 18%
+                              {res.pendingBalancePen > 0.009 && <Lock className="h-3.5 w-3.5" />}
+                              Registrar Check-out (enviar habitación a Limpieza)
                             </button>
-                          )}
+                            {res.igvExempt && (
+                              <button
+                                type="button"
+                                disabled={busyId === res.id}
+                                onClick={() => handleReservationAction(res, 'RELIQUIDATE_IGV18')}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-terracotta-500/40 bg-terracotta-50 px-3.5 py-2 text-xs font-bold text-terracotta-700 hover:bg-terracotta-100"
+                              >
+                                Re-liquidar con IGV 18%
+                              </button>
+                            )}
+                          </div>
                         </div>
                       )}
                     </div>

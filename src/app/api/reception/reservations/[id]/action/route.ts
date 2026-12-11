@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getStaffSession } from '@/lib/auth';
 import { calculateReservationPricing, round2 } from '@/lib/pricing';
-import { daysBetween, getTodayLima, isValidIsoDate } from '@/lib/peru-dates';
+import {
+  daysBetween,
+  evaluateCheckInWindow,
+  getLimaNowParts,
+  isValidIsoDate,
+} from '@/lib/peru-dates';
 import { generateNextVoucherNumber } from '@/lib/availability';
 
 export async function POST(
@@ -28,7 +33,10 @@ export async function POST(
       return NextResponse.json({ error: 'Reserva no encontrada.' }, { status: 404 });
     }
 
-    // 1. CHECK-IN con bloqueos legales obligatorios (+18 ESNNA y D.L. N.° 919 TAM)
+    const limaNow = getLimaNowParts();
+    const todayLima = limaNow.dateStr;
+
+    // 1. CHECK-IN con bloqueos estrictos de fecha/hora Lima (15:00 h), estado de habitación, ESNNA +18 y D.L. N.° 919 TAM
     if (action === 'CHECK_IN') {
       if (reservation.status !== 'CONFIRMED') {
         return NextResponse.json(
@@ -37,7 +45,29 @@ export async function POST(
         );
       }
 
-      // Bloqueo obligatorio ESNNA / +18
+      // 1A. Validación estricta de fecha y hora oficial de ingreso (15:00 h America/Lima)
+      const windowCheck = evaluateCheckInWindow(
+        reservation.checkIn,
+        reservation.checkOut,
+        limaNow
+      );
+      if (!windowCheck.allowed) {
+        return NextResponse.json({ error: windowCheck.reason }, { status: 400 });
+      }
+
+      // 1B. Validación operativa de la habitación (no permitir ingreso si sigue Ocupada o En Limpieza)
+      if (reservation.room.status === 'OCCUPIED' || reservation.room.status === 'CLEANING') {
+        const roomLabel =
+          reservation.room.status === 'OCCUPIED' ? 'Ocupada' : 'En Limpieza';
+        return NextResponse.json(
+          {
+            error: `Check-in BLOQUEADO: la habitación #${reservation.room.roomNumber} se encuentra actualmente "${roomLabel}". Libere o marque la habitación como Disponible antes de dar ingreso.`,
+          },
+          { status: 400 }
+        );
+      }
+
+      // 1C. Bloqueo obligatorio ESNNA / +18
       if (body.idVerifiedAllAdults !== true) {
         return NextResponse.json(
           {
@@ -54,7 +84,7 @@ export async function POST(
       let finalTaxExemptionStatus = reservation.taxExemptionStatus;
       let tamVerified = reservation.tamVerified;
 
-      // Bloqueo obligatorio D.L. N.° 919 (si tiene exoneración de IGV 0%)
+      // 1D. Bloqueo obligatorio D.L. N.° 919 (si tiene exoneración de IGV 0%)
       if (reservation.igvExempt) {
         if (body.tamVerified !== true) {
           return NextResponse.json(
@@ -79,7 +109,6 @@ export async function POST(
           );
         }
 
-        const todayLima = getTodayLima();
         if (entryDate > reservation.checkIn || entryDate > todayLima) {
           return NextResponse.json(
             {
@@ -142,11 +171,55 @@ export async function POST(
       });
     }
 
-    // 2. RE-LIQUIDAR CON IGV 18% (cuando turista no acredita TAM o supera 60 días)
+    // 2. REGISTRAR COBRO DE SALDO PENDIENTE EN RECEPCIÓN (Flow S/ 1.00 o Re-liquidación IGV)
+    if (action === 'SETTLE_BALANCE') {
+      if (reservation.status !== 'CONFIRMED' && reservation.status !== 'CHECKED_IN') {
+        return NextResponse.json(
+          { error: 'Solo se puede cobrar saldo en reservas CONFIRMADAS o en estadía (CHECKED_IN).' },
+          { status: 400 }
+        );
+      }
+
+      if (reservation.pendingBalancePen <= 0.009) {
+        return NextResponse.json(
+          { error: 'Esta reserva no tiene saldo pendiente por cobrar.' },
+          { status: 400 }
+        );
+      }
+
+      const collectedAmount = round2(reservation.pendingBalancePen);
+      const updatedRef = reservation.paymentReference.includes('SALDO COBRADO')
+        ? reservation.paymentReference
+        : `${reservation.paymentReference} + SALDO COBRADO RECEPCIÓN`;
+
+      const updated = await prisma.reservation.update({
+        where: { id: reservation.id },
+        data: {
+          amountPaidPen: round2(reservation.totalAmountPen),
+          pendingBalancePen: 0,
+          paymentReference: updatedRef,
+        },
+        include: { room: { include: { location: true } }, guests: true },
+      });
+
+      return NextResponse.json({
+        reservation: updated,
+        message: `Cobro en Recepción registrado por S/ ${collectedAmount.toFixed(2)}. Saldo pendiente: S/ 0.00.`,
+      });
+    }
+
+    // 3. RE-LIQUIDAR CON IGV 18% (cuando turista no acredita TAM o supera 60 días)
     if (action === 'RELIQUIDATE_IGV18') {
       if (!reservation.igvExempt) {
         return NextResponse.json(
           { error: 'Esta reserva ya tiene el 18% de IGV aplicado.' },
+          { status: 400 }
+        );
+      }
+
+      if (reservation.status === 'CANCELLED' || reservation.status === 'CHECKED_OUT') {
+        return NextResponse.json(
+          { error: 'No se puede re-liquidar una reserva cancelada o finalizada.' },
           { status: 400 }
         );
       }
@@ -195,11 +268,20 @@ export async function POST(
       });
     }
 
-    // 3. CHECK-OUT
+    // 4. CHECK-OUT (requiere saldo pendiente en S/ 0.00)
     if (action === 'CHECK_OUT') {
       if (reservation.status !== 'CHECKED_IN') {
         return NextResponse.json(
           { error: 'Solo se puede hacer Check-out a reservas en estado CHECKED_IN.' },
+          { status: 400 }
+        );
+      }
+
+      if (reservation.pendingBalancePen > 0.009) {
+        return NextResponse.json(
+          {
+            error: `Check-out BLOQUEADO: existe un saldo pendiente de S/ ${reservation.pendingBalancePen.toFixed(2)}. Registre primero el cobro del saldo en Recepción.`,
+          },
           { status: 400 }
         );
       }
@@ -224,7 +306,7 @@ export async function POST(
       });
     }
 
-    // 4. CANCELAR
+    // 5. CANCELAR (sin alterar habitaciones de otras reservas del día)
     if (action === 'CANCEL') {
       if (reservation.status === 'CANCELLED' || reservation.status === 'CHECKED_OUT') {
         return NextResponse.json(
@@ -232,6 +314,8 @@ export async function POST(
           { status: 400 }
         );
       }
+
+      const wasCheckedIn = reservation.status === 'CHECKED_IN';
 
       const updated = await prisma.reservation.update({
         where: { id: reservation.id },
@@ -242,11 +326,30 @@ export async function POST(
         include: { room: { include: { location: true } }, guests: true },
       });
 
-      if (reservation.room.status === 'RESERVED' || reservation.room.status === 'OCCUPIED') {
+      if (wasCheckedIn && reservation.room.status === 'OCCUPIED') {
         await prisma.room.update({
           where: { id: reservation.roomId },
-          data: { status: 'AVAILABLE' },
+          data: { status: 'CLEANING' },
         });
+      } else if (
+        reservation.checkIn === todayLima &&
+        reservation.room.status === 'RESERVED'
+      ) {
+        const anotherToday = await prisma.reservation.findFirst({
+          where: {
+            roomId: reservation.roomId,
+            id: { not: reservation.id },
+            status: 'CONFIRMED',
+            checkIn: todayLima,
+          },
+          select: { id: true },
+        });
+        if (!anotherToday) {
+          await prisma.room.update({
+            where: { id: reservation.roomId },
+            data: { status: 'AVAILABLE' },
+          });
+        }
       }
 
       return NextResponse.json({
