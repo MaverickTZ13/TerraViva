@@ -255,62 +255,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: taxEval.error }, { status: 400 });
     }
 
-    // 9. Validar método de pago (Flow Pasarela Real como principal, o Tarjeta/Yape-Plin demo)
-    const paymentMethod =
-      body.paymentMethod === 'FLOW'
-        ? 'FLOW'
-        : body.paymentMethod === 'YAPE_PLIN'
-          ? 'YAPE_PLIN'
-          : 'CARD';
+    // 9. Método de pago oficial: únicamente pasarela real Flow (sin pasarelas simuladas)
+    const paymentMethod = 'FLOW' as const;
     let paymentReference = '';
-    if (paymentMethod === 'CARD') {
-      const cardDigits = String(body.cardNumber || '').replace(/\D/g, '');
-      const cardExpiry = String(body.cardExpiry || '').trim();
-      const cardCvv = String(body.cardCvv || '').trim();
-      const cardHolder =
-        String(body.cardHolder || '').trim() || `${holderFirstName} ${holderLastName}`.trim();
-      if (cardDigits.length < 13 || cardDigits.length > 19) {
-        return NextResponse.json(
-          { error: 'Ingrese un número de tarjeta válido (13 a 19 dígitos).' },
-          { status: 400 }
-        );
-      }
-      if (!/^\d{2}\/\d{2}$/.test(cardExpiry)) {
-        return NextResponse.json(
-          { error: 'Ingrese una fecha de vencimiento válida en formato MM/AA.' },
-          { status: 400 }
-        );
-      }
-      if (!/^\d{3,4}$/.test(cardCvv)) {
-        return NextResponse.json(
-          { error: 'Ingrese un código CVV válido de 3 o 4 dígitos.' },
-          { status: 400 }
-        );
-      }
-      if (cardHolder.length < 3) {
-        return NextResponse.json(
-          { error: 'Ingrese el nombre del titular de la tarjeta.' },
-          { status: 400 }
-        );
-      }
-      paymentReference = `TARJETA-****-${cardDigits.slice(-4)}`;
-    } else if (paymentMethod === 'YAPE_PLIN') {
-      const walletPhone = String(body.walletPhone || '').replace(/\D/g, '');
-      const walletCode = String(body.walletCode || '').trim();
-      if (walletPhone.length !== 9) {
-        return NextResponse.json(
-          { error: 'Para Yape/Plin ingrese un número celular peruano de 9 dígitos.' },
-          { status: 400 }
-        );
-      }
-      if (!/^\d{6}$/.test(walletCode)) {
-        return NextResponse.json(
-          { error: 'Ingrese el código de aprobación Yape/Plin de 6 dígitos.' },
-          { status: 400 }
-        );
-      }
-      paymentReference = `YAPE/PLIN-${walletPhone.slice(-4)}-${walletCode}`;
-    }
 
     // 10. Verificar disponibilidad en servidor (anti-overbooking de habitación)
     const overlap = await hasRoomOverlap({

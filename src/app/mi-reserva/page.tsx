@@ -159,12 +159,6 @@ function MyReservationContent() {
     }
   };
 
-  const demoShortcuts = [
-    { code: 'TV-8404', lastName: 'Torres', label: 'Arequipa (BIENVENIDO10)' },
-    { code: 'TV-8401', lastName: 'Dupont', label: 'Cusco (Turista D.L. 919)' },
-    { code: 'TV-8402', lastName: 'Castillo', label: 'Miraflores (2 adultos)' },
-  ];
-
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
       <div className="no-print mb-6">
@@ -218,26 +212,6 @@ function MyReservationContent() {
             </button>
           </div>
         </form>
-
-        {/* Accesos rápidos de prueba */}
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-sand-100 pt-3 text-xs">
-          <span className="font-semibold text-charcoal-700">Reservas demo para probar:</span>
-          {demoShortcuts.map((s) => (
-            <button
-              key={s.code}
-              type="button"
-              onClick={() => {
-                setCode(s.code);
-                setLastName(s.lastName);
-                performLookup(s.code, s.lastName);
-              }}
-              className="rounded-lg border border-sand-300 bg-sand-50 px-2.5 py-1 font-medium text-charcoal-800 hover:bg-sand-100"
-            >
-              <span className="font-mono font-bold text-terracotta-700">{s.code}</span> /{' '}
-              {s.lastName} <span className="text-charcoal-700/75">({s.label})</span>
-            </button>
-          ))}
-        </div>
 
         {error && (
           <div className="mt-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">

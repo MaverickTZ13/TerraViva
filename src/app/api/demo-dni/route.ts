@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getDemoDniList, lookupDemoDni } from '@/lib/demo-dni';
 import { getServerSecret } from '@/lib/server-env';
 import { validateDocumentByType } from '@/lib/validators';
 import { isValidIsoDate } from '@/lib/peru-dates';
@@ -33,14 +32,13 @@ export async function GET(request: NextRequest) {
   const docType = (searchParams.get('docType') || 'DNI').trim().toUpperCase();
   const checkIn = (searchParams.get('checkIn') || '').trim();
   const checkOut = (searchParams.get('checkOut') || '').trim();
-  const forceDemo = searchParams.get('source') === 'demo';
   const token = getServerSecret('RENIEC_API_TOKEN');
 
   if (!rawDocNumber) {
-    return NextResponse.json({
-      records: getDemoDniList(),
-      liveReniecEnabled: Boolean(token),
-    });
+    return NextResponse.json(
+      { error: 'Debe ingresar un número de documento para consultar.' },
+      { status: 400 }
+    );
   }
 
   const clean = rawDocNumber.toUpperCase();
@@ -59,22 +57,7 @@ export async function GET(request: NextRequest) {
         })
       : null;
 
-  // 1. Si se pide explícitamente demo o coincide con los 3 DNIs del padrón QA (+18 / menor 17 años)
-  const demoRecord = docType === 'DNI' ? lookupDemoDni(clean) : undefined;
-  if (forceDemo && demoRecord) {
-    return NextResponse.json({
-      source: 'DEMO',
-      overlapConflict: overlapWarning,
-      record: {
-        ...demoRecord,
-        docType: 'DNI',
-        docNumber: demoRecord.dni,
-        birthDateProvided: true,
-      },
-    });
-  }
-
-  // 2. PRIMERO consultar nuestra base de datos local (tabla Customer) para NO volver a consumir API RENIEC
+  // 1. PRIMERO consultar nuestra base de datos local (tabla Customer) para NO volver a consumir API RENIEC
   try {
     const cached = await prisma.customer.findUnique({
       where: {
@@ -104,8 +87,8 @@ export async function GET(request: NextRequest) {
     console.error('Customer DB cache lookup error:', err);
   }
 
-  // 3. Si es DNI y no existe aún en BD local, consultar RENIEC vía APIsPeru UNA SOLA VEZ y guardarlo en Customer
-  if (docType === 'DNI' && token && !forceDemo) {
+  // 2. Si es DNI y no existe aún en BD local, consultar RENIEC vía APIsPeru UNA SOLA VEZ y guardarlo en Customer
+  if (docType === 'DNI' && token) {
     try {
       const apiUrl = `https://dniruc.apisperu.com/api/v1/dni/${encodeURIComponent(clean)}?token=${encodeURIComponent(token)}`;
       const upstream = await fetch(apiUrl, {
@@ -168,26 +151,12 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // 4. Respaldo al padrón demo (3 DNIs simulados incluyendo menor de 17 años y 364 días)
-  if (demoRecord) {
-    return NextResponse.json({
-      source: 'DEMO',
-      overlapConflict: overlapWarning,
-      record: {
-        ...demoRecord,
-        docType: 'DNI',
-        docNumber: demoRecord.dni,
-        birthDateProvided: true,
-      },
-    });
-  }
-
   return NextResponse.json(
     {
       error:
-        docType === 'DNI' && token
+        docType === 'DNI'
           ? `No se encontraron datos en la base local ni en RENIEC para el DNI ${clean}. Verifique los 8 dígitos o ingrese sus datos manualmente.`
-          : `No se encontró un cliente previo registrado con ${docType} ${clean}. Ingresa tus datos para registrarlo automáticamente.`,
+          : `No se encontró un cliente previo registrado con ${docType} ${clean}. Ingrese sus datos para registrarlo automáticamente.`,
     },
     { status: 404 }
   );

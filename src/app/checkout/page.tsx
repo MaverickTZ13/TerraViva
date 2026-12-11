@@ -7,15 +7,12 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
-  BadgeCheck,
   Car,
   CheckCircle2,
   Clock,
-  CreditCard,
   ExternalLink,
   Loader2,
   Lock,
-  QrCode,
   RotateCcw,
   SearchCheck,
   ShieldAlert,
@@ -70,16 +67,6 @@ interface RoomDetail {
   };
 }
 
-interface DemoDni {
-  dni: string;
-  firstName: string;
-  lastName: string;
-  birthDate: string;
-  nationality: string;
-  label: string;
-  isAdult: boolean;
-}
-
 interface CompanionForm {
   firstName: string;
   lastName: string;
@@ -124,9 +111,7 @@ function CheckoutContent() {
   const [loadingRoom, setLoadingRoom] = useState(true);
   const [roomError, setRoomError] = useState('');
 
-  // Demo DNIs cargados del servidor + estado de consulta real RENIEC / SUNAT
-  const [demoDnis, setDemoDnis] = useState<DemoDni[]>([]);
-  const [showDemoPickerFor, setShowDemoPickerFor] = useState<'holder' | number | null>(null);
+  // Estado de consulta RENIEC / SUNAT (con caché local en BD)
   const [lookingUpDniFor, setLookingUpDniFor] = useState<'holder' | number | null>(null);
   const [companionLookupMsg, setCompanionLookupMsg] = useState<Record<number, string>>({});
   const [lookingUpRuc, setLookingUpRuc] = useState(false);
@@ -190,15 +175,9 @@ function CheckoutContent() {
     null
   );
 
-  // Método de pago (Flow pasarela real como método principal + opciones demo secundarias)
-  const [paymentMethod, setPaymentMethod] = useState<'FLOW' | 'CARD' | 'YAPE_PLIN'>('FLOW');
+  // Método de pago real: Pasarela Flow (pago referencial S/ 1.00)
+  const paymentMethod = 'FLOW' as const;
   const [redirectingToFlow, setRedirectingToFlow] = useState(false);
-  const [cardNumber, setCardNumber] = useState('4557 8801 2345 6789');
-  const [cardHolder, setCardHolder] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('08/29');
-  const [cardCvv, setCardCvv] = useState('412');
-  const [walletPhone, setWalletPhone] = useState('987654321');
-  const [walletCode, setWalletCode] = useState('482910');
 
   // Checkbox obligatorio INICIA DESMARCADO (Ley N.° 29733 + Política +18)
   const [acceptedTermsAndPrivacy, setAcceptedTermsAndPrivacy] = useState(false);
@@ -235,15 +214,10 @@ function CheckoutContent() {
       setLoadingRoom(true);
       setRoomError('');
       try {
-        const [roomRes, dniRes] = await Promise.all([
-          fetch(
-            `/api/rooms/available?roomId=${encodeURIComponent(roomId)}&checkIn=${checkIn}&checkOut=${checkOut}&adults=1`
-          ),
-          fetch('/api/demo-dni'),
-        ]);
+        const roomRes = await fetch(
+          `/api/rooms/available?roomId=${encodeURIComponent(roomId)}&checkIn=${checkIn}&checkOut=${checkOut}&adults=1`
+        );
         const roomData = await roomRes.json();
-        const dniData = await dniRes.json();
-        if (dniData.records) setDemoDnis(dniData.records);
 
         if (!roomRes.ok) {
           setRoomError(roomData.error || 'No se pudo cargar la habitación.');
@@ -471,51 +445,7 @@ function CheckoutContent() {
     return '';
   }, [taxStatus, holderDocType, holderDocNumber, companions]);
 
-  // Consultar DNI Demo (con fecha de nacimiento simulada para probar bloqueo +18)
-  const applyDemoDni = (record: DemoDni, target: 'holder' | number) => {
-    if (target === 'holder') {
-      setTaxStatus('RESIDENT');
-      setHolderDocType('DNI');
-      setHolderDocNumber(record.dni);
-      setHolderFirstName(record.firstName);
-      setHolderLastName(record.lastName);
-      setHolderBirthDate(record.birthDate);
-      setHolderNationality(record.nationality);
-      setHolderReniecLocked(true);
-      setHolderBirthDateLocked(Boolean(record.birthDate));
-      setCardHolder(`${record.firstName} ${record.lastName}`);
-      setDniLookupMsg(
-        record.isAdult
-          ? `✓ DNI Demo ${record.dni} validado: ${record.firstName} ${record.lastName} (Mayor de edad — datos bloqueados contra edición).`
-          : `DNI Demo ${record.dni} cargado: ${record.firstName} ${record.lastName} — MENOR DE EDAD (${calculateAgeExact(record.birthDate, todayLima)} años). Reserva bloqueada por política +18.`
-      );
-    } else {
-      setCompanions((prev) =>
-        prev.map((c, idx) =>
-          idx === target
-            ? {
-                ...c,
-                docType: 'DNI',
-                docNumber: record.dni,
-                firstName: record.firstName,
-                lastName: record.lastName,
-                birthDate: record.birthDate,
-                nationality: record.nationality,
-                reniecLocked: true,
-                birthDateLocked: Boolean(record.birthDate),
-              }
-            : c
-        )
-      );
-      setCompanionLookupMsg((prev) => ({
-        ...prev,
-        [target]: `✓ DNI Demo ${record.dni} validado (${record.label}) — datos bloqueados contra edición.`,
-      }));
-    }
-    setShowDemoPickerFor(null);
-  };
-
-  // Consulta real de DNI en RENIEC (vía APIsPeru en backend) para titular o acompañante
+  // Consulta real de DNI en BD local / RENIEC (vía APIsPeru en backend) para titular o acompañante
   const handleLookupDni = async (target: 'holder' | number, rawDni?: string) => {
     const clean = (
       rawDni ??
@@ -530,8 +460,7 @@ function CheckoutContent() {
 
     if (!clean) {
       if (target === 'holder') {
-        setDniLookupMsg('Ingresa un número de DNI de 8 dígitos para consultar en RENIEC o elige un DNI Demo.');
-        setShowDemoPickerFor('holder');
+        setDniLookupMsg('Ingresa un número de DNI de 8 dígitos para consultar en RENIEC.');
       } else {
         setCompanionLookupMsg((prev) => ({
           ...prev,
@@ -590,9 +519,7 @@ function CheckoutContent() {
       const sourceLabel =
         data.source === 'DB_CACHE'
           ? 'Cliente frecuente recuperado de BD local — sin consumir RENIEC'
-          : data.source === 'RENIEC_LIVE'
-            ? 'RENIEC en vivo — guardado en BD local'
-            : 'Demo';
+          : 'RENIEC en vivo — guardado en BD local';
 
       if (target === 'holder') {
         if (lookupDocType === 'DNI') {
@@ -607,7 +534,6 @@ function CheckoutContent() {
         if (rec.phone && !holderPhone) setHolderPhone(rec.phone);
         setHolderReniecLocked(true);
         setHolderBirthDateLocked(Boolean(rec.birthDate));
-        setCardHolder(`${rec.firstName} ${rec.lastName}`);
         if (rec.birthDate) {
           setHolderBirthDate(rec.birthDate);
           const age = calculateAgeExact(rec.birthDate, todayLima);
@@ -820,12 +746,6 @@ function CheckoutContent() {
           promoCode: appliedPromo?.code ?? null,
           selectedCurrency: currency,
           paymentMethod,
-          cardNumber,
-          cardHolder: cardHolder || `${holderFirstName} ${holderLastName}`,
-          cardExpiry,
-          cardCvv,
-          walletPhone,
-          walletCode,
           acceptedTermsAndPrivacy,
         }),
       });
@@ -1300,7 +1220,7 @@ function CheckoutContent() {
             )}
           </section>
 
-          {/* PASO 2: Datos del Titular + Selector editable de huéspedes + Validación +18 + Consultar DNI (Demo) */}
+          {/* PASO 2: Datos del Titular + Selector editable de huéspedes + Validación +18 + Consulta RENIEC */}
           <section className="rounded-2xl border border-sand-200 bg-white p-6 shadow-sm">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -1333,7 +1253,7 @@ function CheckoutContent() {
                     ) : (
                       <SearchCheck className="h-4 w-4" />
                     )}
-                    Consultar DNI (RENIEC / Demo)
+                    Consultar DNI en RENIEC
                   </button>
                 )
               )}
@@ -1365,45 +1285,17 @@ function CheckoutContent() {
               </select>
             </div>
 
-            {/* Panel selector de los 3 DNIs simulados (solo visible cuando el documento es DNI) */}
+            {/* Aviso informativo de validación RENIEC o CE/Pasaporte */}
             {taxStatus === 'RESIDENT' && holderDocType === 'DNI' ? (
-              <div className="mt-3 rounded-xl border border-sand-200 bg-sand-50 p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-700">
-                    Padrón Demo RENIEC (clic para autocompletar y probar bloqueo +18 en vivo):
-                  </span>
-                  {showDemoPickerFor === 'holder' && (
-                    <button
-                      type="button"
-                      onClick={() => setShowDemoPickerFor(null)}
-                      className="text-[11px] text-charcoal-700 underline"
-                    >
-                      Ocultar
-                    </button>
-                  )}
+              dniLookupMsg ? (
+                <div className="mt-3 rounded-xl border border-olive-600/25 bg-olive-50/60 px-3.5 py-2.5 text-xs font-medium text-charcoal-900">
+                  {dniLookupMsg}
                 </div>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {demoDnis.map((d) => (
-                    <button
-                      key={d.dni}
-                      type="button"
-                      onClick={() => applyDemoDni(d, 'holder')}
-                      className={`rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors ${
-                        d.isAdult
-                          ? 'border-olive-600/30 bg-white text-charcoal-800 hover:bg-olive-50'
-                          : 'border-red-300 bg-red-50/80 text-red-800 hover:bg-red-100'
-                      }`}
-                    >
-                      <span className="font-mono font-bold">{d.dni}</span> — {d.firstName.split(' ')[0]}{' '}
-                      {d.lastName.split(' ')[0]}{' '}
-                      <span className="block text-[10px] opacity-80">{d.label}</span>
-                    </button>
-                  ))}
+              ) : (
+                <div className="mt-3 rounded-xl border border-sand-200 bg-sand-50 px-3.5 py-2.5 text-xs text-charcoal-700">
+                  Ingresa tu <strong>DNI de 8 dígitos</strong> y pulsa <strong>RENIEC</strong> para validar y autocompletar tus datos oficiales (si ya te hospedaste antes, se recuperarán al instante desde nuestra base local).
                 </div>
-                {dniLookupMsg && (
-                  <p className="mt-2 text-xs font-medium text-charcoal-800">{dniLookupMsg}</p>
-                )}
-              </div>
+              )
             ) : (
               <div className="mt-3 rounded-xl border border-sand-200 bg-sand-50 px-3.5 py-2.5 text-xs text-charcoal-700">
                 Para <strong>Carné de Extranjería</strong> o <strong>Pasaporte</strong>, ingresa los nombres, apellidos y fecha de nacimiento tal como figuran en tu documento físico (verificación obligatoria +18 en Recepción).
@@ -1492,7 +1384,7 @@ function CheckoutContent() {
                         : holderDocType === 'DNI'
                           ? holderDocOptional
                             ? 'Opcional en Boleta Simple (≤ S/ 700)'
-                            : '8 dígitos reales o demo'
+                            : 'Ingrese 8 dígitos de DNI'
                           : 'Ej. 001234567'
                     }
                     required={!holderDocOptional}
@@ -1720,22 +1612,9 @@ function CheckoutContent() {
                         <h3 className="text-sm font-bold text-charcoal-900">
                           Huésped {idx + 2} (Adulto +18)
                         </h3>
-                        <div className="flex flex-wrap gap-1.5">
-                          {demoDnis.map((d) => (
-                            <button
-                              key={d.dni}
-                              type="button"
-                              onClick={() => applyDemoDni(d, idx)}
-                              className={`rounded-md border px-2 py-1 text-[11px] font-medium ${
-                                d.isAdult
-                                  ? 'border-sand-300 bg-white text-charcoal-700 hover:bg-olive-50'
-                                  : 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100'
-                              }`}
-                            >
-                              Demo {d.dni} ({d.isAdult ? '+18' : '17 años'})
-                            </button>
-                          ))}
-                        </div>
+                        <span className="text-[11px] text-charcoal-700">
+                          Valida su DNI con el botón RENIEC o ingresa CE/Pasaporte
+                        </span>
                       </div>
 
                       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -2053,11 +1932,11 @@ function CheckoutContent() {
             </div>
           </section>
 
-          {/* PASO 4: Método de Pago (Flow Pasarela Real como método principal) */}
+          {/* PASO 4: Pasarela de Pago Oficial Flow Perú */}
           <section className="rounded-2xl border border-sand-200 bg-white p-6 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-serif text-xl font-bold text-charcoal-900">
-                4. Método de Pago
+                4. Pago en Línea Seguro — Flow Perú
               </h2>
               <span className="inline-flex items-center gap-1 rounded-full bg-olive-50 px-2.5 py-0.5 text-[11px] font-bold text-olive-700 ring-1 ring-olive-600/30">
                 <ShieldCheck className="h-3.5 w-3.5" />
@@ -2065,181 +1944,40 @@ function CheckoutContent() {
               </span>
             </div>
 
-            <div className="mt-4 flex flex-wrap gap-2 border-b border-sand-200 pb-3">
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('FLOW')}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
-                  paymentMethod === 'FLOW'
-                    ? 'bg-terracotta-600 text-white shadow-sm'
-                    : 'border border-sand-300 bg-sand-50 text-charcoal-700 hover:bg-sand-100'
-                }`}
-              >
-                <ShieldCheck className="h-4 w-4" />
-                Flow — Pasarela Real (Principal)
-              </button>
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('CARD')}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
-                  paymentMethod === 'CARD'
-                    ? 'bg-charcoal-900 text-white'
-                    : 'border border-sand-300 bg-sand-50 text-charcoal-700 hover:bg-sand-100'
-                }`}
-              >
-                <CreditCard className="h-4 w-4" />
-                Tarjeta (Demo)
-              </button>
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('YAPE_PLIN')}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
-                  paymentMethod === 'YAPE_PLIN'
-                    ? 'bg-purple-700 text-white'
-                    : 'border border-sand-300 bg-sand-50 text-charcoal-700 hover:bg-sand-100'
-                }`}
-              >
-                <QrCode className="h-4 w-4" />
-                Yape / Plin (Demo)
-              </button>
+            <div className="mt-4 space-y-3 rounded-xl border border-terracotta-200 bg-terracotta-50/40 p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-bold text-charcoal-900">
+                    Pago en línea con Flow Perú (Garantía referencial de S/ 1.00)
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-charcoal-700">
+                    Al continuar, serás redirigido a la pasarela oficial de <strong>Flow</strong> para realizar un{' '}
+                    <strong>pago referencial de S/ 1.00 (PEN)</strong> que valida y confirma tu reserva en tiempo real.
+                    El saldo restante de tu estadía quedará detallado en tu comprobante para abonar en Recepción.
+                  </p>
+                </div>
+                <div className="shrink-0 rounded-xl border border-terracotta-300 bg-white px-4 py-2.5 text-center shadow-xs">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-charcoal-700">
+                    Cargo hoy en Flow
+                  </span>
+                  <span className="font-serif text-2xl font-extrabold text-terracotta-600">
+                    S/ 1.00
+                  </span>
+                  <span className="block text-[10px] text-charcoal-700">PEN referencial</span>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-terracotta-200/70 pt-3 text-[11px] text-charcoal-700">
+                <span>
+                  • Saldo restante a abonar en Recepción:{' '}
+                  <strong className="text-charcoal-900">
+                    {formatPen(Math.max(0, pricing.totalAmountPen - 1))}
+                  </strong>
+                </span>
+                <span>
+                  • Importante: ingresa un <strong>correo electrónico real</strong> (Flow valida el dominio).
+                </span>
+              </div>
             </div>
-
-            {paymentMethod === 'FLOW' ? (
-              <div className="mt-4 space-y-3 rounded-xl border border-terracotta-200 bg-terracotta-50/40 p-4">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="text-sm font-bold text-charcoal-900">
-                      Pago en línea seguro con Flow Perú (Garantía referencial de S/ 1.00)
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-charcoal-700">
-                      Al continuar, serás redirigido a la pasarela oficial de <strong>Flow</strong> para realizar un{' '}
-                      <strong>pago referencial de S/ 1.00 (PEN)</strong> que valida y confirma tu reserva en tiempo real.
-                      El saldo restante de tu estadía quedará detallado en tu comprobante para abonar al llegar a Recepción.
-                    </p>
-                  </div>
-                  <div className="shrink-0 rounded-xl border border-terracotta-300 bg-white px-4 py-2.5 text-center shadow-xs">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-charcoal-700">
-                      Cargo hoy en Flow
-                    </span>
-                    <span className="font-serif text-2xl font-extrabold text-terracotta-600">
-                      S/ 1.00
-                    </span>
-                    <span className="block text-[10px] text-charcoal-700">PEN referencial</span>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-terracotta-200/70 pt-3 text-[11px] text-charcoal-700">
-                  <span>
-                    • Saldo restante a abonar en Recepción:{' '}
-                    <strong className="text-charcoal-900">
-                      {formatPen(Math.max(0, pricing.totalAmountPen - 1))}
-                    </strong>
-                  </span>
-                  <span>
-                    • Importante: ingresa un <strong>correo electrónico real</strong> (Flow valida el dominio).
-                  </span>
-                </div>
-              </div>
-            ) : paymentMethod === 'CARD' ? (
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                    Número de Tarjeta (Visa / Mastercard / Amex) *
-                  </label>
-                  <input
-                    type="text"
-                    value={cardNumber}
-                    onChange={(e) => setCardNumber(e.target.value)}
-                    required
-                    className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm font-mono"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                    Nombre en la tarjeta (opcional si coincide con el titular)
-                  </label>
-                  <input
-                    type="text"
-                    value={cardHolder}
-                    onChange={(e) => setCardHolder(e.target.value)}
-                    placeholder={
-                      holderFirstName || holderLastName
-                        ? `${holderFirstName} ${holderLastName}`.trim()
-                        : 'Como figura en el plástico'
-                    }
-                    className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                    Vencimiento (MM/AA) *
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={5}
-                    value={cardExpiry}
-                    onChange={(e) => setCardExpiry(e.target.value)}
-                    placeholder="08/29"
-                    required
-                    className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                    CVV *
-                  </label>
-                  <input
-                    type="password"
-                    maxLength={4}
-                    value={cardCvv}
-                    onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, ''))}
-                    required
-                    className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm font-mono"
-                  />
-                </div>
-              </div>
-            ) : (
-              <div className="mt-4 grid gap-5 sm:grid-cols-2 sm:items-center">
-                <div className="flex flex-col items-center rounded-xl border border-purple-200 bg-purple-50/70 p-4 text-center">
-                  <div className="flex h-28 w-28 items-center justify-center rounded-xl border-2 border-dashed border-purple-400 bg-white">
-                    <QrCode className="h-16 w-16 text-purple-700" />
-                  </div>
-                  <p className="mt-2 text-xs font-bold text-purple-900">
-                    Tierra Viva Hoteles Perú S.A.C.
-                  </p>
-                  <p className="text-[11px] text-purple-800">
-                    Monto a transferir: <strong>{formatPen(pricing.totalAmountPen)}</strong>
-                  </p>
-                </div>
-                <div className="space-y-3">
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                      Número celular Yape / Plin (9 dígitos) *
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={9}
-                      value={walletPhone}
-                      onChange={(e) => setWalletPhone(e.target.value.replace(/\D/g, ''))}
-                      required
-                      className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                      Código de aprobación (6 dígitos) *
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={6}
-                      value={walletCode}
-                      onChange={(e) => setWalletCode(e.target.value.replace(/\D/g, ''))}
-                      required
-                      className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm font-mono"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
           </section>
 
           {/* PASO 5: Consentimiento Legal Obligatorio (Inicia DESMARCADO) */}
@@ -2255,7 +1993,8 @@ function CheckoutContent() {
                 <strong>Declaración obligatoria:</strong> He leído y acepto los{' '}
                 <strong>Términos y Condiciones de Reserva</strong>, incluyendo expresamente la{' '}
                 <strong>Política de Hotel Exclusivo para Adultos (+18) y No Admisión de Mascotas</strong>{' '}
-                (declarando bajo responsabilidad que todos los huéspedes son mayores de 18 años), y autorizo el tratamiento de mis datos personales conforme a la{' '}
+                (declarando bajo responsabilidad que todos los huéspedes son mayores de 18 años), la{' '}
+                <strong>Política de Daños en Habitación</strong> (cualquier daño ocasionado a la habitación o mobiliario será cobrado en Recepción luego del Check-out), y autorizo el tratamiento de mis datos personales conforme a la{' '}
                 <strong>Política de Protección de Datos Personales (Ley N.° 29733)</strong> y el registro de huéspedes (D.S. N.° 001-2015-MINCETUR).
               </span>
             </label>
@@ -2307,15 +2046,10 @@ function CheckoutContent() {
                     ? 'Validando reserva y generando orden en Flow...'
                     : 'Validando y confirmando reserva...'}
                 </>
-              ) : paymentMethod === 'FLOW' ? (
+              ) : (
                 <>
                   <ExternalLink className="h-5 w-5" />
                   Ir a Pagar S/ 1.00 con Flow y Confirmar
-                </>
-              ) : (
-                <>
-                  <BadgeCheck className="h-5 w-5" />
-                  Confirmar Reserva y Emitir Comprobante
                 </>
               )}
             </button>

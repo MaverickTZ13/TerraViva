@@ -123,10 +123,10 @@ export function VoucherView({ reservation }: { reservation: ReservationVoucherDa
   const st = statusBadge[reservation.status] ?? statusBadge.CONFIRMED;
   const paymentMethodLabel =
     reservation.paymentMethod === 'FLOW'
-      ? 'Flow (Pasarela de Pagos Real)'
+      ? 'Flow (Pasarela de Pagos en Línea)'
       : reservation.paymentMethod === 'CARD'
-        ? 'Tarjeta Crédito/Débito (Demo)'
-        : 'Yape / Plin (Demo)';
+        ? 'Tarjeta Crédito/Débito'
+        : 'Yape / Plin';
 
   return (
     <div className="print-container overflow-hidden rounded-2xl border border-sand-200 bg-white shadow-sm">
@@ -529,6 +529,17 @@ export function VoucherView({ reservation }: { reservation: ReservationVoucherDa
               </tbody>
             </table>
           </div>
+        </div>
+
+        {/* Cláusula obligatoria de conservación y cobro de daños en habitación (imprimible en todo comprobante) */}
+        <div className="rounded-xl border border-amber-300 bg-amber-50/80 px-4 py-3 text-xs leading-relaxed text-amber-950">
+          <p className="font-bold uppercase tracking-wide text-amber-900">
+            Política de Conservación y Daños en Habitación
+          </p>
+          <p className="mt-1">
+            Los daños ocasionados a la habitación, mobiliario, equipamiento o instalaciones del hotel serán evaluados al finalizar la estadía y{' '}
+            <strong>cobrados directamente en Recepción luego del Check-out</strong>.
+          </p>
         </div>
 
         {/* Acciones de impresión */}

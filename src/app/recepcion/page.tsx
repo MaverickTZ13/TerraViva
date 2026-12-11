@@ -15,7 +15,6 @@ import {
   Crown,
   Download,
   FileText,
-  KeyRound,
   Loader2,
   Lock,
   LogOut,
@@ -204,23 +203,6 @@ interface DashboardData {
   complaints: ComplaintItem[];
 }
 
-const DEMO_STAFF_ACCOUNTS = [
-  {
-    label: 'Administrador General (Único)',
-    subtitle: 'Supervisión total y balance financiero de Tierra Viva Trujillo (20 hab.)',
-    email: 'admin@tierraviva.pe',
-    pass: 'AdminViva2026!',
-    isAdmin: true,
-  },
-  {
-    label: 'Recepción Tierra Viva Trujillo',
-    subtitle: 'Operación diaria de recepción, Check-in/out y caja de Trujillo (20 hab.)',
-    email: 'recepcion.trujillo@tierraviva.pe',
-    pass: 'TrujilloViva2026!',
-    isAdmin: false,
-  },
-];
-
 type ActiveTab = 'RESERVATIONS' | 'ROOMS' | 'MINCETUR' | 'COMPLAINTS';
 
 interface CheckInFormState {
@@ -234,9 +216,9 @@ export default function ReceptionPage() {
   const [authChecked, setAuthChecked] = useState(false);
   const [staffUser, setStaffUser] = useState<StaffUser | null>(null);
 
-  // Login form (inicia con el Administrador General o cualquier sede con 1 clic)
-  const [email, setEmail] = useState('admin@tierraviva.pe');
-  const [password, setPassword] = useState('AdminViva2026!');
+  // Login form (producción: sin credenciales prellenadas)
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   const [loginLoading, setLoginLoading] = useState(false);
 
@@ -597,10 +579,10 @@ export default function ReceptionPage() {
     );
   }
 
-  // PANTALLA DE LOGIN CON CREDENCIALES VISIBLES (1 ADMIN ÚNICO + 4 RECEPCIONISTAS POR SEDE)
+  // PANTALLA DE LOGIN (SIN CREDENCIALES DEMO EXPUESTAS)
   if (!staffUser) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-12 sm:px-6">
+      <div className="mx-auto max-w-md px-4 py-14 sm:px-6">
         <div className="rounded-2xl border border-sand-200 bg-white p-7 shadow-md">
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-olive-600 text-white">
@@ -611,106 +593,37 @@ export default function ReceptionPage() {
                 Acceso a Paneles — Recepción y Administración
               </h1>
               <p className="text-xs text-charcoal-700">
-                Cada recepcionista accede únicamente al balance y operación de su sede. El Administrador General supervisa todas las sedes.
+                Tierra Viva Trujillo (+18) — Ingreso restringido para personal autorizado.
               </p>
             </div>
           </div>
 
-          {/* Selector rápido de cuentas demo (1 Admin + 4 Sedes) */}
-          <div className="mt-5 space-y-2.5 rounded-xl border border-olive-600/30 bg-olive-50/70 p-4">
-            <p className="flex items-center gap-1.5 text-xs font-bold text-olive-900">
-              <KeyRound className="h-4 w-4 text-olive-700" />
-              Credenciales de acceso (haz clic en un perfil para autocompletar):
-            </p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {DEMO_STAFF_ACCOUNTS.map((acc) => {
-                const selected = email.trim().toLowerCase() === acc.email;
-                return (
-                  <button
-                    key={acc.email}
-                    type="button"
-                    onClick={() => {
-                      setEmail(acc.email);
-                      setPassword(acc.pass);
-                      setLoginError('');
-                    }}
-                    className={`rounded-xl border p-2.5 text-left transition-all ${
-                      acc.isAdmin ? 'sm:col-span-2' : ''
-                    } ${
-                      selected
-                        ? acc.isAdmin
-                          ? 'border-charcoal-900 bg-charcoal-900 text-white shadow-sm'
-                          : 'border-terracotta-600 bg-terracotta-50 text-charcoal-900 ring-1 ring-terracotta-500/30'
-                        : 'border-sand-300 bg-white text-charcoal-800 hover:border-olive-600/50'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-1.5 text-xs font-bold">
-                        {acc.isAdmin ? (
-                          <Crown className="h-3.5 w-3.5 text-amber-400" />
-                        ) : (
-                          <Building2 className="h-3.5 w-3.5 text-terracotta-600" />
-                        )}
-                        {acc.label}
-                      </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                          acc.isAdmin
-                            ? selected
-                              ? 'bg-amber-400 text-charcoal-900'
-                              : 'bg-charcoal-900 text-white'
-                            : 'bg-olive-100 text-olive-800'
-                        }`}
-                      >
-                        {acc.isAdmin ? 'ADMIN ÚNICO' : 'SEDE'}
-                      </span>
-                    </div>
-                    <p
-                      className={`mt-0.5 text-[11px] ${
-                        selected && acc.isAdmin ? 'text-sand-200' : 'text-charcoal-700'
-                      }`}
-                    >
-                      {acc.subtitle}
-                    </p>
-                    <p
-                      className={`mt-1 font-mono text-[11px] ${
-                        selected && acc.isAdmin ? 'text-amber-300' : 'text-charcoal-800'
-                      }`}
-                    >
-                      {acc.email} / <strong>{acc.pass}</strong>
-                    </p>
-                  </button>
-                );
-              })}
+          <form onSubmit={handleLogin} className="mt-6 space-y-4">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-charcoal-800">
+                Correo institucional
+              </label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="usuario@tierraviva.pe"
+                required
+                className="w-full rounded-xl border border-sand-300 bg-sand-50 px-3.5 py-2.5 text-sm focus:border-olive-600 focus:bg-white focus:outline-none"
+              />
             </div>
-          </div>
-
-          <form onSubmit={handleLogin} className="mt-5 space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                  Correo institucional
-                </label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  className="w-full rounded-xl border border-sand-300 bg-sand-50 px-3.5 py-2.5 text-sm focus:border-olive-600 focus:bg-white focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                  Contraseña
-                </label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  className="w-full rounded-xl border border-sand-300 bg-sand-50 px-3.5 py-2.5 text-sm focus:border-olive-600 focus:bg-white focus:outline-none"
-                />
-              </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-charcoal-800">
+                Contraseña
+              </label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                required
+                className="w-full rounded-xl border border-sand-300 bg-sand-50 px-3.5 py-2.5 text-sm focus:border-olive-600 focus:bg-white focus:outline-none"
+              />
             </div>
 
             {loginError && (

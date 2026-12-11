@@ -11,7 +11,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           valid: false,
-          error: 'El código promocional no es válido o ha expirado. Prueba con BIENVENIDO10.',
+          error: 'El código promocional no es válido o ha expirado.',
         },
         { status: 400 }
       );
