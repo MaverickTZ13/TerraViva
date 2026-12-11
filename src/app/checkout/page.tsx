@@ -12,10 +12,12 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
+  ExternalLink,
   Loader2,
   QrCode,
   SearchCheck,
   ShieldAlert,
+  ShieldCheck,
   Tag,
   UserCheck,
   Users,
@@ -176,8 +178,9 @@ function CheckoutContent() {
     null
   );
 
-  // Pago simulado
-  const [paymentMethod, setPaymentMethod] = useState<'CARD' | 'YAPE_PLIN'>('CARD');
+  // Método de pago (Flow pasarela real como método principal + opciones demo secundarias)
+  const [paymentMethod, setPaymentMethod] = useState<'FLOW' | 'CARD' | 'YAPE_PLIN'>('FLOW');
+  const [redirectingToFlow, setRedirectingToFlow] = useState(false);
   const [cardNumber, setCardNumber] = useState('4557 8801 2345 6789');
   const [cardHolder, setCardHolder] = useState('');
   const [cardExpiry, setCardExpiry] = useState('08/29');
@@ -727,6 +730,9 @@ function CheckoutContent() {
       const data = await res.json();
       if (!res.ok) {
         setSubmitError(data.error || 'No se pudo completar la reserva.');
+      } else if (data.flowPaymentUrl) {
+        setRedirectingToFlow(true);
+        window.location.href = data.flowPaymentUrl;
       } else {
         setConfirmedReservation(data.reservation);
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1688,13 +1694,31 @@ function CheckoutContent() {
             </div>
           </section>
 
-          {/* PASO 4: Pago Simulado (Tarjeta o Yape/Plin) */}
+          {/* PASO 4: Método de Pago (Flow Pasarela Real como método principal) */}
           <section className="rounded-2xl border border-sand-200 bg-white p-6 shadow-sm">
-            <h2 className="font-serif text-xl font-bold text-charcoal-900">
-              4. Método de Pago (Pasarela Simulada)
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-serif text-xl font-bold text-charcoal-900">
+                4. Método de Pago
+              </h2>
+              <span className="inline-flex items-center gap-1 rounded-full bg-olive-50 px-2.5 py-0.5 text-[11px] font-bold text-olive-700 ring-1 ring-olive-600/30">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Pasarela Flow Activa (S/ 1.00 referencial)
+              </span>
+            </div>
 
-            <div className="mt-4 flex gap-2 border-b border-sand-200 pb-3">
+            <div className="mt-4 flex flex-wrap gap-2 border-b border-sand-200 pb-3">
+              <button
+                type="button"
+                onClick={() => setPaymentMethod('FLOW')}
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
+                  paymentMethod === 'FLOW'
+                    ? 'bg-terracotta-600 text-white shadow-sm'
+                    : 'border border-sand-300 bg-sand-50 text-charcoal-700 hover:bg-sand-100'
+                }`}
+              >
+                <ShieldCheck className="h-4 w-4" />
+                Flow — Pasarela Real (Principal)
+              </button>
               <button
                 type="button"
                 onClick={() => setPaymentMethod('CARD')}
@@ -1705,7 +1729,7 @@ function CheckoutContent() {
                 }`}
               >
                 <CreditCard className="h-4 w-4" />
-                Tarjeta de Crédito / Débito
+                Tarjeta (Demo)
               </button>
               <button
                 type="button"
@@ -1717,11 +1741,46 @@ function CheckoutContent() {
                 }`}
               >
                 <QrCode className="h-4 w-4" />
-                Yape / Plin
+                Yape / Plin (Demo)
               </button>
             </div>
 
-            {paymentMethod === 'CARD' ? (
+            {paymentMethod === 'FLOW' ? (
+              <div className="mt-4 space-y-3 rounded-xl border border-terracotta-200 bg-terracotta-50/40 p-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-sm font-bold text-charcoal-900">
+                      Pago en línea seguro con Flow Perú (Garantía referencial de S/ 1.00)
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-charcoal-700">
+                      Al continuar, serás redirigido a la pasarela oficial de <strong>Flow</strong> para realizar un{' '}
+                      <strong>pago referencial de S/ 1.00 (PEN)</strong> que valida y confirma tu reserva en tiempo real.
+                      El saldo restante de tu estadía quedará detallado en tu comprobante para abonar al llegar a Recepción.
+                    </p>
+                  </div>
+                  <div className="shrink-0 rounded-xl border border-terracotta-300 bg-white px-4 py-2.5 text-center shadow-xs">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-charcoal-700">
+                      Cargo hoy en Flow
+                    </span>
+                    <span className="font-serif text-2xl font-extrabold text-terracotta-600">
+                      S/ 1.00
+                    </span>
+                    <span className="block text-[10px] text-charcoal-700">PEN referencial</span>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-terracotta-200/70 pt-3 text-[11px] text-charcoal-700">
+                  <span>
+                    • Saldo restante a abonar en Recepción:{' '}
+                    <strong className="text-charcoal-900">
+                      {formatPen(Math.max(0, pricing.totalAmountPen - 1))}
+                    </strong>
+                  </span>
+                  <span>
+                    • Importante: ingresa un <strong>correo electrónico real</strong> (Flow valida el dominio).
+                  </span>
+                </div>
+              </div>
+            ) : paymentMethod === 'CARD' ? (
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <label className="mb-1 block text-xs font-semibold text-charcoal-800">
@@ -1867,13 +1926,25 @@ function CheckoutContent() {
 
             <button
               type="submit"
-              disabled={submitting || anyMinorDetected}
+              disabled={submitting || redirectingToFlow || anyMinorDetected}
               className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-terracotta-600 px-6 py-3.5 text-base font-bold text-white shadow-sm transition-colors hover:bg-terracotta-700 disabled:cursor-not-allowed disabled:bg-sand-300 disabled:text-charcoal-700"
             >
-              {submitting ? (
+              {redirectingToFlow ? (
                 <>
                   <Loader2 className="h-5 w-5 animate-spin" />
-                  Validando y confirmando reserva...
+                  Redirigiendo a la pasarela segura Flow...
+                </>
+              ) : submitting ? (
+                <>
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                  {paymentMethod === 'FLOW'
+                    ? 'Validando reserva y generando orden en Flow...'
+                    : 'Validando y confirmando reserva...'}
+                </>
+              ) : paymentMethod === 'FLOW' ? (
+                <>
+                  <ExternalLink className="h-5 w-5" />
+                  Ir a Pagar S/ 1.00 con Flow y Confirmar
                 </>
               ) : (
                 <>
@@ -2032,6 +2103,21 @@ function CheckoutContent() {
                   align="right"
                 />
               </div>
+
+              {paymentMethod === 'FLOW' && (
+                <div className="space-y-1 rounded-xl border border-terracotta-200 bg-terracotta-50/60 p-3 text-[11px]">
+                  <div className="flex items-center justify-between font-bold text-terracotta-800">
+                    <span>Pago hoy en línea (Flow referencial)</span>
+                    <span>S/ 1.00</span>
+                  </div>
+                  <div className="flex items-center justify-between text-charcoal-700">
+                    <span>Saldo restante en Recepción</span>
+                    <span className="font-semibold">
+                      {formatPen(Math.max(0, pricing.totalAmountPen - 1))}
+                    </span>
+                  </div>
+                </div>
+              )}
 
               {pricing.igvExempt && (
                 <div className="flex items-start gap-2 rounded-lg bg-amber-50 p-2.5 text-[11px] text-amber-900">

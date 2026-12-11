@@ -37,12 +37,16 @@ export async function GET() {
       totalRooms > 0 ? Math.round((occupiedRooms / totalRooms) * 100) : 0;
 
     const arrivalsToday = reservations.filter(
-      (r) => r.checkIn === todayLima && r.status !== 'CANCELLED'
+      (r) =>
+        r.checkIn === todayLima &&
+        r.status !== 'CANCELLED' &&
+        r.status !== 'PENDING_PAYMENT'
     );
 
     const activeTodayReservations = reservations.filter(
       (r) =>
         r.status !== 'CANCELLED' &&
+        r.status !== 'PENDING_PAYMENT' &&
         (r.checkIn === todayLima ||
           (r.checkIn <= todayLima && r.checkOut > todayLima))
     );
@@ -53,7 +57,7 @@ export async function GET() {
 
     const totalActiveRevenuePen = round2(
       reservations
-        .filter((r) => r.status !== 'CANCELLED')
+        .filter((r) => r.status !== 'CANCELLED' && r.status !== 'PENDING_PAYMENT')
         .reduce((acc, r) => acc + r.totalAmountPen, 0)
     );
 

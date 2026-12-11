@@ -15,6 +15,11 @@ import {
   hasRoomOverlap,
 } from '@/lib/availability';
 import { getTodayLima } from '@/lib/peru-dates';
+import {
+  createFlowPayment,
+  getFlowConfig,
+  resolvePublicOrigin,
+} from '@/lib/flow';
 
 interface CompanionPayload {
   firstName?: string;
@@ -249,8 +254,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: taxEval.error }, { status: 400 });
     }
 
-    // 9. Validar método de pago simulado
-    const paymentMethod = body.paymentMethod === 'YAPE_PLIN' ? 'YAPE_PLIN' : 'CARD';
+    // 9. Validar método de pago (Flow Pasarela Real como principal, o Tarjeta/Yape-Plin demo)
+    const paymentMethod =
+      body.paymentMethod === 'FLOW'
+        ? 'FLOW'
+        : body.paymentMethod === 'YAPE_PLIN'
+          ? 'YAPE_PLIN'
+          : 'CARD';
     let paymentReference = '';
     if (paymentMethod === 'CARD') {
       const cardDigits = String(body.cardNumber || '').replace(/\D/g, '');
@@ -283,7 +293,7 @@ export async function POST(request: NextRequest) {
         );
       }
       paymentReference = `TARJETA-****-${cardDigits.slice(-4)}`;
-    } else {
+    } else if (paymentMethod === 'YAPE_PLIN') {
       const walletPhone = String(body.walletPhone || '').replace(/\D/g, '');
       const walletCode = String(body.walletCode || '').trim();
       if (walletPhone.length !== 9) {
@@ -337,6 +347,39 @@ export async function POST(request: NextRequest) {
       boletaMode === 'SIMPLE' && !holderDocNumber ? '' : holderDocNumber;
     const selectedCurrency = body.selectedCurrency === 'USD' ? 'USD' : 'PEN';
 
+    // 11B. Si eligió pasarela real Flow, crear la orden de pago referencial (S/ 1.00) antes de persistir
+    let flowPaymentUrl: string | null = null;
+    let flowOrder: number | null = null;
+    let flowChargeAmountPen: number | null = null;
+    let initialStatus: 'CONFIRMED' | 'PENDING_PAYMENT' = 'CONFIRMED';
+    let initialAmountPaidPen = pricing.totalAmountPen;
+    let initialPendingBalancePen = 0;
+
+    if (paymentMethod === 'FLOW') {
+      const flowCfg = getFlowConfig();
+      const origin = resolvePublicOrigin(request);
+      const flowRes = await createFlowPayment({
+        commerceOrder: code,
+        subject: `Reserva Tierra Viva ${code} - Pago referencial S/ ${flowCfg.chargeAmountPen.toFixed(2)}`,
+        amountPen: flowCfg.chargeAmountPen,
+        email: holderEmail,
+        urlConfirmation: `${origin}/api/payments/flow/confirm`,
+        urlReturn: `${origin}/api/payments/flow/return`,
+      });
+
+      if (!flowRes.ok) {
+        return NextResponse.json({ error: flowRes.error }, { status: 400 });
+      }
+
+      flowPaymentUrl = flowRes.paymentUrl;
+      flowOrder = flowRes.flowOrder;
+      flowChargeAmountPen = flowRes.amountPen;
+      paymentReference = `FLOW-PENDIENTE-#${flowRes.flowOrder}`;
+      initialStatus = 'PENDING_PAYMENT';
+      initialAmountPaidPen = 0;
+      initialPendingBalancePen = pricing.totalAmountPen;
+    }
+
     // 12. Persistir reserva y todos los huéspedes en BD
     const created = await prisma.reservation.create({
       data: {
@@ -346,7 +389,7 @@ export async function POST(request: NextRequest) {
         checkOut,
         nights: dateVal.nights,
         adultsCount,
-        status: 'CONFIRMED',
+        status: initialStatus,
         holderFirstName,
         holderLastName,
         holderEmail,
@@ -391,8 +434,8 @@ export async function POST(request: NextRequest) {
         totalSubtotalPen: pricing.totalSubtotalPen,
         totalIgvPen: pricing.totalIgvPen,
         totalAmountPen: pricing.totalAmountPen,
-        amountPaidPen: pricing.totalAmountPen,
-        pendingBalancePen: 0,
+        amountPaidPen: initialAmountPaidPen,
+        pendingBalancePen: initialPendingBalancePen,
         exchangeRateUsed: pricing.exchangeRate,
         selectedCurrency,
         paymentMethod,
@@ -430,8 +473,8 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // Si el check-in es hoy, marcar habitación como RESERVED si estaba AVAILABLE
-    if (checkIn === todayLima && room.status === 'AVAILABLE') {
+    // Si la reserva quedó confirmada y el check-in es hoy, marcar habitación como RESERVED si estaba AVAILABLE
+    if (initialStatus === 'CONFIRMED' && checkIn === todayLima && room.status === 'AVAILABLE') {
       await prisma.room.update({
         where: { id: room.id },
         data: { status: 'RESERVED' },
@@ -441,6 +484,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         reservation: created,
+        flowPaymentUrl,
+        flowOrder,
+        flowChargeAmountPen,
         taxWarning: taxEval.warningMessage ?? null,
       },
       { status: 201 }

@@ -111,12 +111,22 @@ export function VoucherView({ reservation }: { reservation: ReservationVoucherDa
     reservation.voucherType === 'BOLETA' && reservation.boletaMode === 'SIMPLE';
 
   const statusBadge: Record<string, { label: string; cls: string }> = {
+    PENDING_PAYMENT: {
+      label: 'PENDIENTE DE PAGO (FLOW)',
+      cls: 'bg-amber-50 text-amber-800 ring-amber-600/30',
+    },
     CONFIRMED: { label: 'CONFIRMADA', cls: 'bg-olive-50 text-olive-700 ring-olive-600/30' },
     CHECKED_IN: { label: 'EN ESTADÍA (CHECK-IN)', cls: 'bg-blue-50 text-blue-700 ring-blue-600/30' },
     CHECKED_OUT: { label: 'FINALIZADA (CHECK-OUT)', cls: 'bg-sand-200 text-charcoal-800 ring-charcoal-700/20' },
     CANCELLED: { label: 'CANCELADA', cls: 'bg-red-50 text-red-700 ring-red-600/30' },
   };
   const st = statusBadge[reservation.status] ?? statusBadge.CONFIRMED;
+  const paymentMethodLabel =
+    reservation.paymentMethod === 'FLOW'
+      ? 'Flow (Pasarela de Pagos Real)'
+      : reservation.paymentMethod === 'CARD'
+        ? 'Tarjeta Crédito/Débito (Demo)'
+        : 'Yape / Plin (Demo)';
 
   return (
     <div className="print-container overflow-hidden rounded-2xl border border-sand-200 bg-white shadow-sm">
@@ -268,7 +278,7 @@ export function VoucherView({ reservation }: { reservation: ReservationVoucherDa
               {reservation.adultsCount} {reservation.adultsCount === 1 ? 'adulto (+18)' : 'adultos (+18)'}
             </p>
             <p className="text-xs text-charcoal-700">
-              Pago: <strong>{reservation.paymentMethod === 'CARD' ? 'Tarjeta Crédito/Débito' : 'Yape / Plin'}</strong> ({reservation.paymentReference})
+              Pago: <strong>{paymentMethodLabel}</strong> ({reservation.paymentReference})
             </p>
             <p className="text-xs text-charcoal-700">
               Emisión: {formatDateTimeLima(reservation.createdAt)} (hora Lima)
@@ -461,10 +471,32 @@ export function VoucherView({ reservation }: { reservation: ReservationVoucherDa
                   </td>
                 </tr>
 
+                {reservation.amountPaidPen > 0 && reservation.pendingBalancePen > 0 && (
+                  <tr className="bg-olive-50 text-olive-800">
+                    <td className="px-4 py-2.5 font-semibold">
+                      {reservation.paymentMethod === 'FLOW'
+                        ? 'Adelanto / Garantía pagada en línea vía Flow (Pago referencial)'
+                        : 'Monto abonado previamente'}
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <PriceDisplay
+                        amountPen={reservation.amountPaidPen}
+                        className="font-bold text-olive-700"
+                        subClassName="text-xs text-olive-700"
+                        forceExchangeRate={reservation.exchangeRateUsed}
+                        align="right"
+                      />
+                    </td>
+                  </tr>
+                )}
+
                 {reservation.pendingBalancePen > 0 && (
                   <tr className="bg-red-50 text-red-800">
                     <td className="px-4 py-3 font-bold">
-                      SALDO PENDIENTE DE PAGO EN RECEPCIÓN (Re-liquidación / Ajuste)
+                      {reservation.paymentMethod === 'FLOW' &&
+                      reservation.taxExemptionStatus !== 'RELIQUIDATED_IGV18'
+                        ? 'SALDO PENDIENTE A ABONAR EN RECEPCIÓN'
+                        : 'SALDO PENDIENTE DE PAGO EN RECEPCIÓN (Re-liquidación / Ajuste)'}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <PriceDisplay

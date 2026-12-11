@@ -72,7 +72,7 @@ interface ReservationItem {
   checkOut: string;
   nights: number;
   adultsCount: number;
-  status: 'CONFIRMED' | 'CHECKED_IN' | 'CHECKED_OUT' | 'CANCELLED';
+  status: 'PENDING_PAYMENT' | 'CONFIRMED' | 'CHECKED_IN' | 'CHECKED_OUT' | 'CANCELLED';
   holderFirstName: string;
   holderLastName: string;
   holderEmail: string;
@@ -807,6 +807,7 @@ export default function ReceptionPage() {
                         liveTamDays <= 60));
 
                   const statusStyles: Record<string, string> = {
+                    PENDING_PAYMENT: 'bg-purple-50 text-purple-800 ring-purple-600/30',
                     CONFIRMED: 'bg-amber-50 text-amber-800 ring-amber-600/30',
                     CHECKED_IN: 'bg-olive-50 text-olive-700 ring-olive-600/30',
                     CHECKED_OUT: 'bg-sand-200 text-charcoal-800 ring-charcoal-700/20',
