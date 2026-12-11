@@ -62,6 +62,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'La habitación seleccionada no existe.' }, { status: 404 });
     }
 
+    // 2B. Bloquear adquisición si la habitación está Ocupada o En Limpieza (solo cuando vuelva a Disponible)
+    if (room.status === 'OCCUPIED' || room.status === 'CLEANING') {
+      const stateLabel = room.status === 'OCCUPIED' ? 'Ocupada' : 'En Limpieza';
+      return NextResponse.json(
+        {
+          error: `La habitación #${room.roomNumber} (${room.name}) se encuentra actualmente "${stateLabel}" y no puede reservarse hasta que Recepción la pase a estado Disponible.`,
+        },
+        { status: 409 }
+      );
+    }
+
     // 3. Validar cantidad de huéspedes adultos (+18) y capacidad máxima
     const adultsCount = Number(body.adultsCount);
     if (!Number.isInteger(adultsCount) || adultsCount < 1) {

@@ -14,6 +14,7 @@ import {
   Clock,
   Crown,
   Download,
+  FileSpreadsheet,
   FileText,
   Loader2,
   Lock,
@@ -25,6 +26,7 @@ import {
   Users,
 } from 'lucide-react';
 import { PriceDisplay } from '@/components/PriceDisplay';
+import { InteractiveExcelModal } from '@/components/InteractiveExcelModal';
 import {
   calculateAgeExact,
   daysBetween,
@@ -231,6 +233,7 @@ export default function ReceptionPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [showExcelModal, setShowExcelModal] = useState(false);
   const [limaNow, setLimaNow] = useState<LimaNowParts>(() => getLimaNowParts());
 
   // Estado local de checkboxes + TAM por reserva para desbloquear Check-in
@@ -437,61 +440,6 @@ export default function ReceptionPage() {
     }
   };
 
-  const exportMinceturCsv = () => {
-    if (!dashboard) return;
-    const headers = [
-      'Codigo Reserva',
-      'Sede',
-      'Habitacion',
-      'Rol',
-      'Nombres y Apellidos',
-      'Nacionalidad',
-      'Tipo Doc',
-      'Numero Doc',
-      'Fecha Nacimiento',
-      'Edad Verificada',
-      'Check-In',
-      'Check-Out',
-      'Condicion Tributaria',
-      'TAM',
-      'Estado Reserva',
-    ];
-    const rows = filteredGuestRegistry.map((g) => [
-      g.reservationCode,
-      g.locationName,
-      `#${g.roomNumber} ${g.roomName}`,
-      g.isHolder ? 'Titular' : 'Acompañante',
-      g.fullName,
-      g.nationality,
-      g.docType,
-      g.docNumber,
-      g.birthDate,
-      String(calculateAgeExact(g.birthDate, dashboard.todayLima)),
-      g.checkIn,
-      g.checkOut,
-      g.taxCondition,
-      g.tamCode || '-',
-      g.reservationStatus,
-    ]);
-
-    const csvLines = [
-      headers.join(','),
-      ...rows.map((r) =>
-        r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(',')
-      ),
-    ];
-
-    const blob = new Blob(['\uFEFF' + csvLines.join('\n')], {
-      type: 'text/csv;charset=utf-8;',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `registro-huespedes-mincetur-${dashboard.todayLima}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   const isAdmin = dashboard?.scope?.isAdmin ?? staffUser?.role === 'ADMIN';
 
   const selectedBranchBalance = useMemo(() => {
@@ -694,6 +642,15 @@ export default function ReceptionPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowExcelModal(true)}
+            disabled={!dashboard}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-olive-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-olive-700 disabled:opacity-50"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            Exportar Excel (.xlsx)
+          </button>
           <button
             type="button"
             onClick={loadDashboard}
@@ -1654,11 +1611,11 @@ export default function ReceptionPage() {
                 <div className="no-print flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={exportMinceturCsv}
+                    onClick={() => setShowExcelModal(true)}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-olive-600 px-4 py-2 text-xs font-bold text-white hover:bg-olive-700"
                   >
                     <Download className="h-4 w-4" />
-                    Exportar CSV (Excel)
+                    Exportar Excel Interactivo (.xlsx / CSV)
                   </button>
                   <button
                     type="button"
@@ -1856,6 +1813,18 @@ export default function ReceptionPage() {
               )))}
             </div>
           )}
+          {/* MODAL INTERACTIVO DE EXPORTACIÓN EXCEL (.xlsx) */}
+          <InteractiveExcelModal
+            open={showExcelModal}
+            onClose={() => setShowExcelModal(false)}
+            todayLima={dashboard.todayLima}
+            scopeTitle={dashboard.scope?.locationName || 'Tierra Viva Trujillo'}
+            staffName={staffUser.name}
+            rooms={filteredRooms}
+            reservations={filteredReservations}
+            guestRegistry={filteredGuestRegistry}
+            complaints={filteredComplaints}
+          />
         </>
       )}
     </div>

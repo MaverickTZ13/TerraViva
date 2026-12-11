@@ -380,27 +380,25 @@ export async function DELETE(
       },
     });
 
-    if (reservation.checkIn === todayLima && reservation.room.status === 'RESERVED') {
-      const anotherToday = await prisma.reservation.findFirst({
-        where: {
-          roomId: reservation.roomId,
-          id: { not: reservation.id },
-          status: 'CONFIRMED',
-          checkIn: todayLima,
-        },
-        select: { id: true },
+    const anotherActiveStay = await prisma.reservation.findFirst({
+      where: {
+        roomId: reservation.roomId,
+        id: { not: reservation.id },
+        status: 'CHECKED_IN',
+      },
+      select: { id: true },
+    });
+
+    if (!anotherActiveStay) {
+      await prisma.room.update({
+        where: { id: reservation.roomId },
+        data: { status: 'AVAILABLE' },
       });
-      if (!anotherToday) {
-        await prisma.room.update({
-          where: { id: reservation.roomId },
-          data: { status: 'AVAILABLE' },
-        });
-      }
     }
 
     return NextResponse.json({
       reservation: updated,
-      message: 'Tu reserva ha sido cancelada correctamente.',
+      message: 'Tu reserva ha sido cancelada correctamente y la habitación volvió a quedar Disponible.',
     });
   } catch (error) {
     console.error('DELETE /api/reservations/[code] error:', error);

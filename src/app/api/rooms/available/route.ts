@@ -54,6 +54,8 @@ export async function GET(request: NextRequest) {
         ...(locationSlug && locationSlug !== 'all'
           ? { location: { slug: locationSlug } }
           : {}),
+        // No mostrar habitaciones Ocupadas ni En Limpieza hasta que Recepción las marque como Disponibles
+        status: { notIn: ['OCCUPIED', 'CLEANING'] },
         maxCapacity: { gte: adults },
       },
       include: {

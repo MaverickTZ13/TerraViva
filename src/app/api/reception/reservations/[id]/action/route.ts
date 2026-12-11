@@ -316,7 +316,7 @@ export async function POST(
       });
     }
 
-    // 5. CANCELAR (sin alterar habitaciones de otras reservas del día)
+    // 5. CANCELAR (pasa la habitación automáticamente a Disponible si no tiene otra estadía activa)
     if (action === 'CANCEL') {
       if (reservation.status === 'CANCELLED' || reservation.status === 'CHECKED_OUT') {
         return NextResponse.json(
@@ -324,8 +324,6 @@ export async function POST(
           { status: 400 }
         );
       }
-
-      const wasCheckedIn = reservation.status === 'CHECKED_IN';
 
       const updated = await prisma.reservation.update({
         where: { id: reservation.id },
@@ -336,35 +334,26 @@ export async function POST(
         include: { room: { include: { location: true } }, guests: true },
       });
 
-      if (wasCheckedIn && reservation.room.status === 'OCCUPIED') {
+      // Verificar que no exista otra reserva con Check-in activo en la misma habitación antes de pasar a Disponible
+      const anotherActiveStay = await prisma.reservation.findFirst({
+        where: {
+          roomId: reservation.roomId,
+          id: { not: reservation.id },
+          status: 'CHECKED_IN',
+        },
+        select: { id: true },
+      });
+
+      if (!anotherActiveStay) {
         await prisma.room.update({
           where: { id: reservation.roomId },
-          data: { status: 'CLEANING' },
+          data: { status: 'AVAILABLE' },
         });
-      } else if (
-        reservation.checkIn === todayLima &&
-        reservation.room.status === 'RESERVED'
-      ) {
-        const anotherToday = await prisma.reservation.findFirst({
-          where: {
-            roomId: reservation.roomId,
-            id: { not: reservation.id },
-            status: 'CONFIRMED',
-            checkIn: todayLima,
-          },
-          select: { id: true },
-        });
-        if (!anotherToday) {
-          await prisma.room.update({
-            where: { id: reservation.roomId },
-            data: { status: 'AVAILABLE' },
-          });
-        }
       }
 
       return NextResponse.json({
         reservation: updated,
-        message: 'Reserva cancelada desde Recepción.',
+        message: 'Reserva cancelada desde Recepción. La habitación pasó automáticamente a estado Disponible.',
       });
     }
 
