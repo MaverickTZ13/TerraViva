@@ -9,11 +9,15 @@ import {
   BedDouble,
   BookOpenCheck,
   Building2,
+  Calendar,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardList,
   Clock,
   Crown,
   FileText,
+  History,
   Loader2,
   Lock,
   LogOut,
@@ -172,6 +176,43 @@ interface ComplaintItem {
   deadlineDate: string;
 }
 
+interface DailyBalanceReservationItem {
+  id: string;
+  code: string;
+  holderName: string;
+  roomNumber: string;
+  locationName: string;
+  locationSlug: string;
+  checkIn: string;
+  checkOut: string;
+  status: string;
+  voucherType: string;
+  voucherNumber: string | null;
+  totalAmountPen: number;
+  amountPaidPen: number;
+  pendingBalancePen: number;
+}
+
+interface DailyBalanceRow {
+  date: string;
+  month: string;
+  period: 'PAST' | 'TODAY' | 'UPCOMING';
+  reservationsCount: number;
+  billedPen: number;
+  collectedPen: number;
+  pendingPen: number;
+  items: DailyBalanceReservationItem[];
+}
+
+interface MonthlyBalanceRow {
+  month: string;
+  reservationsCount: number;
+  billedPen: number;
+  collectedPen: number;
+  pendingPen: number;
+  pastReservationsCount: number;
+}
+
 interface DashboardData {
   todayLima: string;
   limaNow?: LimaNowParts;
@@ -192,9 +233,16 @@ interface DashboardData {
     totalActiveRevenuePen: number;
     totalCollectedPen?: number;
     totalPendingPen?: number;
+    previousBilledPen?: number;
+    previousCollectedPen?: number;
+    previousPendingPen?: number;
     openComplaintsCount: number;
   };
   branchBalances?: BranchBalanceItem[];
+  historicalBalances?: {
+    daily: DailyBalanceRow[];
+    monthly: MonthlyBalanceRow[];
+  };
   locations: LocationItem[];
   rooms: RoomItem[];
   reservations: ReservationItem[];
@@ -202,7 +250,7 @@ interface DashboardData {
   complaints: ComplaintItem[];
 }
 
-type ActiveTab = 'RESERVATIONS' | 'ROOMS' | 'MINCETUR' | 'COMPLAINTS';
+type ActiveTab = 'RESERVATIONS' | 'ROOMS' | 'BALANCES' | 'MINCETUR' | 'COMPLAINTS';
 
 interface CheckInFormState {
   idVerifiedAllAdults: boolean;
@@ -235,6 +283,14 @@ export default function ReceptionPage() {
   // Estado local de checkboxes + TAM por reserva para desbloquear Check-in
   const [checkInForms, setCheckInForms] = useState<Record<string, CheckInFormState>>({});
   const [complaintNotes, setComplaintNotes] = useState<Record<string, string>>({});
+
+  // Filtros de Historial de Saldos Anteriores
+  const [balancePeriod, setBalancePeriod] = useState<'PAST' | 'ALL' | 'TODAY' | 'UPCOMING'>('PAST');
+  const [balanceView, setBalanceView] = useState<'DAILY' | 'MONTHLY'>('DAILY');
+  const [balanceFromDate, setBalanceFromDate] = useState('');
+  const [balanceToDate, setBalanceToDate] = useState('');
+  const [balanceMonthFilter, setBalanceMonthFilter] = useState('ALL');
+  const [expandedBalanceDate, setExpandedBalanceDate] = useState<string | null>(null);
 
   const loadDashboard = useCallback(async () => {
     setLoadingDash(true);
@@ -460,6 +516,77 @@ export default function ReceptionPage() {
     if (!locObj) return dashboard.complaints;
     return dashboard.complaints.filter((c) => c.locationName === locObj.name);
   }, [dashboard, isAdmin, locationFilter]);
+
+  const availableBalanceMonths = useMemo(() => {
+    const months = dashboard?.historicalBalances?.monthly ?? [];
+    return months.map((m) => m.month);
+  }, [dashboard]);
+
+  const filteredDailyBalances = useMemo(() => {
+    const rawDaily = dashboard?.historicalBalances?.daily ?? [];
+    return rawDaily
+      .map((day) => {
+        const scopedItems =
+          locationFilter === 'ALL'
+            ? day.items
+            : day.items.filter((it) => it.locationSlug === locationFilter);
+        if (scopedItems.length === 0) return null;
+        const billedPen = Math.round(scopedItems.reduce((s, it) => s + it.totalAmountPen, 0) * 100) / 100;
+        const collectedPen = Math.round(scopedItems.reduce((s, it) => s + it.amountPaidPen, 0) * 100) / 100;
+        const pendingPen = Math.round(scopedItems.reduce((s, it) => s + it.pendingBalancePen, 0) * 100) / 100;
+        return {
+          ...day,
+          reservationsCount: scopedItems.length,
+          billedPen,
+          collectedPen,
+          pendingPen,
+          items: scopedItems,
+        };
+      })
+      .filter((d): d is DailyBalanceRow => d !== null)
+      .filter((day) => {
+        if (balancePeriod !== 'ALL' && day.period !== balancePeriod) return false;
+        if (balanceMonthFilter !== 'ALL' && day.month !== balanceMonthFilter) return false;
+        if (balanceFromDate && day.date < balanceFromDate) return false;
+        if (balanceToDate && day.date > balanceToDate) return false;
+        return true;
+      });
+  }, [dashboard, locationFilter, balancePeriod, balanceMonthFilter, balanceFromDate, balanceToDate]);
+
+  const filteredMonthlyBalances = useMemo(() => {
+    const map = new Map<string, MonthlyBalanceRow>();
+    for (const day of filteredDailyBalances) {
+      const existing = map.get(day.month) ?? {
+        month: day.month,
+        reservationsCount: 0,
+        billedPen: 0,
+        collectedPen: 0,
+        pendingPen: 0,
+        pastReservationsCount: 0,
+      };
+      existing.reservationsCount += day.reservationsCount;
+      if (day.period === 'PAST') existing.pastReservationsCount += day.reservationsCount;
+      existing.billedPen = Math.round((existing.billedPen + day.billedPen) * 100) / 100;
+      existing.collectedPen = Math.round((existing.collectedPen + day.collectedPen) * 100) / 100;
+      existing.pendingPen = Math.round((existing.pendingPen + day.pendingPen) * 100) / 100;
+      map.set(day.month, existing);
+    }
+    return Array.from(map.values()).sort((a, b) => b.month.localeCompare(a.month));
+  }, [filteredDailyBalances]);
+
+  const filteredBalancesSummary = useMemo(() => {
+    const billedPen =
+      Math.round(filteredDailyBalances.reduce((s, d) => s + d.billedPen, 0) * 100) / 100;
+    const collectedPen =
+      Math.round(filteredDailyBalances.reduce((s, d) => s + d.collectedPen, 0) * 100) / 100;
+    const pendingPen =
+      Math.round(filteredDailyBalances.reduce((s, d) => s + d.pendingPen, 0) * 100) / 100;
+    const reservationsCount = filteredDailyBalances.reduce(
+      (s, d) => s + d.reservationsCount,
+      0
+    );
+    return { billedPen, collectedPen, pendingPen, reservationsCount };
+  }, [filteredDailyBalances]);
 
   const filteredReservations = useMemo(() => {
     if (!dashboard) return [];
@@ -691,6 +818,17 @@ export default function ReceptionPage() {
                     Resumen consolidado de las 20 habitaciones (5 pisos: 101–504), caja cobrada y saldo pendiente por cobrar.
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBalancePeriod('PAST');
+                    setActiveTab('BALANCES');
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-terracotta-50 px-3.5 py-2 text-xs font-bold text-terracotta-700 ring-1 ring-terracotta-500/30 transition-colors hover:bg-terracotta-100"
+                >
+                  <History className="h-4 w-4" />
+                  Ver saldos anteriores →
+                </button>
               </div>
 
               <div className="grid gap-4 md:grid-cols-1">
@@ -864,13 +1002,26 @@ export default function ReceptionPage() {
 
             return (
               <section className="no-print mt-6 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-serif text-lg font-bold text-charcoal-900">
                     Balance Operativo y Financiero — {scopeTitle}
                   </h2>
-                  <span className="rounded-full bg-olive-50 px-3 py-0.5 text-[11px] font-bold text-olive-800 ring-1 ring-olive-600/30">
-                    Datos exclusivos de esta sede
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBalancePeriod('PAST');
+                        setActiveTab('BALANCES');
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-terracotta-50 px-3 py-1 text-[11px] font-bold text-terracotta-700 ring-1 ring-terracotta-500/30 transition-colors hover:bg-terracotta-100"
+                    >
+                      <History className="h-3.5 w-3.5" />
+                      Ver saldos anteriores →
+                    </button>
+                    <span className="rounded-full bg-olive-50 px-3 py-0.5 text-[11px] font-bold text-olive-800 ring-1 ring-olive-600/30">
+                      Datos exclusivos de esta sede
+                    </span>
+                  </div>
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -996,6 +1147,19 @@ export default function ReceptionPage() {
             >
               <BedDouble className="h-4 w-4" />
               Gestión de Habitaciones ({filteredRooms.length})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('BALANCES')}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+                activeTab === 'BALANCES'
+                  ? 'bg-charcoal-900 text-white'
+                  : 'border border-sand-300 bg-white text-charcoal-700 hover:bg-sand-100'
+              }`}
+            >
+              <History className="h-4 w-4" />
+              Historial de Saldos ({dashboard.historicalBalances?.daily.length ?? 0})
             </button>
 
             <button
@@ -1832,6 +1996,448 @@ export default function ReceptionPage() {
                   </div>
                 </div>
               )))}
+            </div>
+          )}
+
+          {/* ================= TAB 5: HISTORIAL DE SALDOS ANTERIORES ================= */}
+          {activeTab === 'BALANCES' && (
+            <div className="print-container mt-6 space-y-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="font-serif text-2xl font-bold text-charcoal-900">
+                    Historial de Saldos y Cierres Anteriores
+                  </h2>
+                  <p className="text-xs text-charcoal-700">
+                    Consulta facturación, montos cobrados y saldos pendientes por fecha o mes (hoy en Lima:{' '}
+                    <strong>{formatDatePE(dashboard.todayLima)}</strong>).
+                  </p>
+                </div>
+                <div className="no-print flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-xl border border-sand-300 bg-sand-50 p-0.5 text-xs font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setBalanceView('DAILY')}
+                      className={`rounded-lg px-3 py-1.5 transition-colors ${
+                        balanceView === 'DAILY'
+                          ? 'bg-charcoal-900 text-white'
+                          : 'text-charcoal-700 hover:text-charcoal-900'
+                      }`}
+                    >
+                      Por Día
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBalanceView('MONTHLY')}
+                      className={`rounded-lg px-3 py-1.5 transition-colors ${
+                        balanceView === 'MONTHLY'
+                          ? 'bg-charcoal-900 text-white'
+                          : 'text-charcoal-700 hover:text-charcoal-900'
+                      }`}
+                    >
+                      Por Mes
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-charcoal-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-charcoal-800"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    Imprimir Saldos
+                  </button>
+                </div>
+              </div>
+
+              {/* Barra de Filtros */}
+              <div className="no-print flex flex-wrap items-end gap-3 rounded-2xl border border-sand-200 bg-white p-4 shadow-sm">
+                <div>
+                  <span className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-charcoal-700">
+                    Periodo
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { id: 'PAST', label: 'Solo Anteriores' },
+                        { id: 'ALL', label: 'Todos' },
+                        { id: 'TODAY', label: 'Hoy' },
+                        { id: 'UPCOMING', label: 'Próximos' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setBalancePeriod(opt.id)}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                          balancePeriod === opt.id
+                            ? 'bg-terracotta-600 text-white'
+                            : 'border border-sand-300 bg-sand-50 text-charcoal-700 hover:bg-sand-100'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-charcoal-700">
+                    Mes
+                  </label>
+                  <select
+                    value={balanceMonthFilter}
+                    onChange={(e) => setBalanceMonthFilter(e.target.value)}
+                    className="rounded-lg border border-sand-300 bg-white px-3 py-1.5 text-xs font-semibold text-charcoal-900"
+                  >
+                    <option value="ALL">Todos los meses</option>
+                    {availableBalanceMonths.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-charcoal-700">
+                    Desde
+                  </label>
+                  <input
+                    type="date"
+                    value={balanceFromDate}
+                    onChange={(e) => setBalanceFromDate(e.target.value)}
+                    className="rounded-lg border border-sand-300 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-charcoal-700">
+                    Hasta
+                  </label>
+                  <input
+                    type="date"
+                    value={balanceToDate}
+                    onChange={(e) => setBalanceToDate(e.target.value)}
+                    className="rounded-lg border border-sand-300 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+
+                {(balanceMonthFilter !== 'ALL' || balanceFromDate || balanceToDate || balancePeriod !== 'PAST') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBalancePeriod('PAST');
+                      setBalanceMonthFilter('ALL');
+                      setBalanceFromDate('');
+                      setBalanceToDate('');
+                    }}
+                    className="rounded-lg border border-sand-300 bg-sand-50 px-3 py-1.5 text-xs font-semibold text-charcoal-800 hover:bg-sand-100"
+                  >
+                    Limpiar filtros
+                  </button>
+                )}
+              </div>
+
+              {/* Resumen del periodo filtrado */}
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-2xl border border-sand-200 bg-white p-4 shadow-sm">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-charcoal-700">
+                    Facturado en Periodo
+                  </span>
+                  <div className="mt-1.5">
+                    <PriceDisplay
+                      amountPen={filteredBalancesSummary.billedPen}
+                      className="font-serif text-xl font-bold text-charcoal-900"
+                    />
+                  </div>
+                </div>
+                <div className="rounded-2xl border border-olive-600/25 bg-olive-50/70 p-4 shadow-sm">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-olive-800">
+                    Cobrado en Caja / Flow
+                  </span>
+                  <div className="mt-1.5">
+                    <PriceDisplay
+                      amountPen={filteredBalancesSummary.collectedPen}
+                      className="font-serif text-xl font-bold text-olive-700"
+                    />
+                  </div>
+                </div>
+                <div
+                  className={`rounded-2xl border p-4 shadow-sm ${
+                    filteredBalancesSummary.pendingPen > 0
+                      ? 'border-red-200 bg-red-50/70'
+                      : 'border-sand-200 bg-white'
+                  }`}
+                >
+                  <span
+                    className={`text-[11px] font-bold uppercase tracking-wider ${
+                      filteredBalancesSummary.pendingPen > 0
+                        ? 'text-red-800'
+                        : 'text-charcoal-700'
+                    }`}
+                  >
+                    Saldo Pendiente
+                  </span>
+                  <div className="mt-1.5">
+                    <PriceDisplay
+                      amountPen={filteredBalancesSummary.pendingPen}
+                      className={`font-serif text-xl font-bold ${
+                        filteredBalancesSummary.pendingPen > 0
+                          ? 'text-red-700'
+                          : 'text-charcoal-900'
+                      }`}
+                    />
+                  </div>
+                </div>
+                <div className="rounded-2xl border border-sand-200 bg-white p-4 shadow-sm">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-charcoal-700">
+                    Reservas en Periodo
+                  </span>
+                  <p className="mt-1.5 font-serif text-2xl font-bold text-charcoal-900">
+                    {filteredBalancesSummary.reservationsCount}
+                  </p>
+                  <p className="text-[11px] text-charcoal-600">
+                    {filteredDailyBalances.length} fecha(s) con movimiento
+                  </p>
+                </div>
+              </div>
+
+              {/* Tabla de Saldos Diarios o Mensuales */}
+              {balanceView === 'DAILY' ? (
+                filteredDailyBalances.length === 0 ? (
+                  <div className="rounded-2xl border border-sand-200 bg-white p-8 text-center text-sm text-charcoal-700">
+                    No existen saldos registrados para los filtros seleccionados. Prueba seleccionar{' '}
+                    <strong>&ldquo;Todos&rdquo;</strong> o ampliar el rango de fechas.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {filteredDailyBalances.map((day) => {
+                      const isExpanded = expandedBalanceDate === day.date;
+                      const periodBadge =
+                        day.period === 'PAST'
+                          ? { label: 'Anterior', cls: 'bg-sand-200 text-charcoal-800' }
+                          : day.period === 'TODAY'
+                            ? { label: 'Hoy', cls: 'bg-terracotta-50 text-terracotta-700' }
+                            : { label: 'Próximo', cls: 'bg-blue-50 text-blue-700' };
+
+                      return (
+                        <div
+                          key={day.date}
+                          className="overflow-hidden rounded-2xl border border-sand-200 bg-white shadow-sm"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+                            <div className="flex items-center gap-3">
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sand-100 text-terracotta-600">
+                                <Calendar className="h-5 w-5" />
+                              </div>
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  <span className="font-serif text-base font-bold text-charcoal-900">
+                                    {formatDatePE(day.date)}
+                                  </span>
+                                  <span
+                                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${periodBadge.cls}`}
+                                  >
+                                    {periodBadge.label}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-charcoal-600">
+                                  {day.reservationsCount}{' '}
+                                  {day.reservationsCount === 1
+                                    ? 'reserva facturable'
+                                    : 'reservas facturables'}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-5 text-right text-xs">
+                              <div>
+                                <span className="block text-[10px] font-semibold uppercase text-charcoal-600">
+                                  Facturado
+                                </span>
+                                <PriceDisplay
+                                  amountPen={day.billedPen}
+                                  className="font-bold text-charcoal-900"
+                                  align="right"
+                                />
+                              </div>
+                              <div>
+                                <span className="block text-[10px] font-semibold uppercase text-olive-700">
+                                  Cobrado
+                                </span>
+                                <PriceDisplay
+                                  amountPen={day.collectedPen}
+                                  className="font-bold text-olive-700"
+                                  align="right"
+                                />
+                              </div>
+                              <div>
+                                <span
+                                  className={`block text-[10px] font-semibold uppercase ${
+                                    day.pendingPen > 0 ? 'text-red-700' : 'text-charcoal-600'
+                                  }`}
+                                >
+                                  Saldo Pendiente
+                                </span>
+                                <PriceDisplay
+                                  amountPen={day.pendingPen}
+                                  className={
+                                    day.pendingPen > 0
+                                      ? 'font-bold text-red-700'
+                                      : 'font-semibold text-charcoal-700'
+                                  }
+                                  align="right"
+                                />
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedBalanceDate(isExpanded ? null : day.date)
+                                }
+                                className="no-print inline-flex items-center gap-1 rounded-lg border border-sand-300 bg-sand-50 px-3 py-1.5 text-xs font-semibold text-charcoal-800 hover:bg-sand-100"
+                              >
+                                {isExpanded ? (
+                                  <>
+                                    Ocultar <ChevronUp className="h-3.5 w-3.5" />
+                                  </>
+                                ) : (
+                                  <>
+                                    Ver detalle <ChevronDown className="h-3.5 w-3.5" />
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+
+                          {isExpanded && (
+                            <div className="overflow-x-auto border-t border-sand-200 bg-sand-50/70">
+                              <table className="w-full text-left text-xs">
+                                <thead className="bg-sand-100 text-[11px] uppercase text-charcoal-700">
+                                  <tr>
+                                    <th className="px-4 py-2.5">Código</th>
+                                    <th className="px-4 py-2.5">Huésped Titular</th>
+                                    <th className="px-4 py-2.5">Hab. / Estadía</th>
+                                    <th className="px-4 py-2.5">Comprobante</th>
+                                    <th className="px-4 py-2.5 text-right">Total</th>
+                                    <th className="px-4 py-2.5 text-right">Cobrado</th>
+                                    <th className="px-4 py-2.5 text-right">Pendiente</th>
+                                    <th className="no-print px-4 py-2.5 text-right">Voucher</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-sand-200 bg-white">
+                                  {day.items.map((it) => (
+                                    <tr key={it.id}>
+                                      <td className="px-4 py-2.5 font-mono font-bold text-charcoal-900">
+                                        {it.code}
+                                      </td>
+                                      <td className="px-4 py-2.5 font-medium text-charcoal-900">
+                                        {it.holderName}
+                                      </td>
+                                      <td className="px-4 py-2.5 text-charcoal-700">
+                                        Hab. #{it.roomNumber} • {formatDatePE(it.checkIn)} →{' '}
+                                        {formatDatePE(it.checkOut)}
+                                      </td>
+                                      <td className="px-4 py-2.5 font-mono text-charcoal-700">
+                                        {it.voucherNumber || it.voucherType}
+                                      </td>
+                                      <td className="px-4 py-2.5 text-right font-semibold text-charcoal-900">
+                                        S/ {it.totalAmountPen.toFixed(2)}
+                                      </td>
+                                      <td className="px-4 py-2.5 text-right font-semibold text-olive-700">
+                                        S/ {it.amountPaidPen.toFixed(2)}
+                                      </td>
+                                      <td
+                                        className={`px-4 py-2.5 text-right font-semibold ${
+                                          it.pendingBalancePen > 0
+                                            ? 'text-red-700'
+                                            : 'text-charcoal-600'
+                                        }`}
+                                      >
+                                        S/ {it.pendingBalancePen.toFixed(2)}
+                                      </td>
+                                      <td className="no-print px-4 py-2.5 text-right">
+                                        <Link
+                                          href={`/comprobante/${it.code}`}
+                                          className="font-semibold text-terracotta-700 hover:underline"
+                                        >
+                                          Ver →
+                                        </Link>
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )
+              ) : filteredMonthlyBalances.length === 0 ? (
+                <div className="rounded-2xl border border-sand-200 bg-white p-8 text-center text-sm text-charcoal-700">
+                  No existen cierres mensuales para los filtros seleccionados.
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-2xl border border-sand-200 bg-white shadow-sm">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-sand-100 text-[11px] uppercase text-charcoal-700">
+                      <tr>
+                        <th className="px-4 py-3">Mes (YYYY-MM)</th>
+                        <th className="px-4 py-3">Reservas</th>
+                        <th className="px-4 py-3 text-right">Facturado</th>
+                        <th className="px-4 py-3 text-right">Cobrado</th>
+                        <th className="px-4 py-3 text-right">Saldo Pendiente</th>
+                        <th className="no-print px-4 py-3 text-right">Detalle</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-sand-200">
+                      {filteredMonthlyBalances.map((m) => (
+                        <tr key={m.month} className="hover:bg-sand-50/70">
+                          <td className="px-4 py-3 font-mono text-sm font-bold text-charcoal-900">
+                            {m.month}
+                          </td>
+                          <td className="px-4 py-3 text-charcoal-700">
+                            {m.reservationsCount} reserva(s) ({m.pastReservationsCount} anteriores)
+                          </td>
+                          <td className="px-4 py-3 text-right font-bold text-charcoal-900">
+                            <PriceDisplay amountPen={m.billedPen} align="right" />
+                          </td>
+                          <td className="px-4 py-3 text-right font-bold text-olive-700">
+                            <PriceDisplay
+                              amountPen={m.collectedPen}
+                              className="font-bold text-olive-700"
+                              align="right"
+                            />
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <PriceDisplay
+                              amountPen={m.pendingPen}
+                              className={
+                                m.pendingPen > 0
+                                  ? 'font-bold text-red-700'
+                                  : 'font-semibold text-charcoal-700'
+                              }
+                              align="right"
+                            />
+                          </td>
+                          <td className="no-print px-4 py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBalanceMonthFilter(m.month);
+                                setBalanceView('DAILY');
+                              }}
+                              className="font-semibold text-terracotta-700 hover:underline"
+                            >
+                              Ver días →
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
         </>

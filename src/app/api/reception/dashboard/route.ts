@@ -149,6 +149,121 @@ export async function GET() {
       billableReservations.reduce((acc, r) => acc + r.pendingBalancePen, 0)
     );
 
+    // Saldos anteriores (reservas facturables con check-in anterior a hoy en America/Lima)
+    const previousBillable = billableReservations.filter((r) => r.checkIn < todayLima);
+    const previousBilledPen = round2(
+      previousBillable.reduce((acc, r) => acc + r.totalAmountPen, 0)
+    );
+    const previousCollectedPen = round2(
+      previousBillable.reduce((acc, r) => acc + r.amountPaidPen, 0)
+    );
+    const previousPendingPen = round2(
+      previousBillable.reduce((acc, r) => acc + r.pendingBalancePen, 0)
+    );
+
+    // Historial de saldos agrupado por fecha (diario) y por mes (mensual)
+    const dailyMap = new Map<
+      string,
+      {
+        date: string;
+        month: string;
+        period: 'PAST' | 'TODAY' | 'UPCOMING';
+        reservationsCount: number;
+        billedPen: number;
+        collectedPen: number;
+        pendingPen: number;
+        items: Array<{
+          id: string;
+          code: string;
+          holderName: string;
+          roomNumber: string;
+          locationName: string;
+          locationSlug: string;
+          checkIn: string;
+          checkOut: string;
+          status: string;
+          voucherType: string;
+          voucherNumber: string | null;
+          totalAmountPen: number;
+          amountPaidPen: number;
+          pendingBalancePen: number;
+        }>;
+      }
+    >();
+
+    const monthlyMap = new Map<
+      string,
+      {
+        month: string;
+        reservationsCount: number;
+        billedPen: number;
+        collectedPen: number;
+        pendingPen: number;
+        pastReservationsCount: number;
+      }
+    >();
+
+    for (const r of billableReservations) {
+      const dateKey = r.checkIn;
+      const monthKey = r.checkIn.slice(0, 7);
+      const period: 'PAST' | 'TODAY' | 'UPCOMING' =
+        r.checkIn < todayLima ? 'PAST' : r.checkIn === todayLima ? 'TODAY' : 'UPCOMING';
+
+      const existingDay = dailyMap.get(dateKey) ?? {
+        date: dateKey,
+        month: monthKey,
+        period,
+        reservationsCount: 0,
+        billedPen: 0,
+        collectedPen: 0,
+        pendingPen: 0,
+        items: [],
+      };
+      existingDay.reservationsCount += 1;
+      existingDay.billedPen = round2(existingDay.billedPen + r.totalAmountPen);
+      existingDay.collectedPen = round2(existingDay.collectedPen + r.amountPaidPen);
+      existingDay.pendingPen = round2(existingDay.pendingPen + r.pendingBalancePen);
+      existingDay.items.push({
+        id: r.id,
+        code: r.code,
+        holderName: `${r.holderFirstName} ${r.holderLastName}`.trim(),
+        roomNumber: r.room.roomNumber,
+        locationName: r.room.location.name,
+        locationSlug: r.room.location.slug,
+        checkIn: r.checkIn,
+        checkOut: r.checkOut,
+        status: r.status,
+        voucherType: r.voucherType,
+        voucherNumber: r.voucherNumber,
+        totalAmountPen: r.totalAmountPen,
+        amountPaidPen: r.amountPaidPen,
+        pendingBalancePen: r.pendingBalancePen,
+      });
+      dailyMap.set(dateKey, existingDay);
+
+      const existingMonth = monthlyMap.get(monthKey) ?? {
+        month: monthKey,
+        reservationsCount: 0,
+        billedPen: 0,
+        collectedPen: 0,
+        pendingPen: 0,
+        pastReservationsCount: 0,
+      };
+      existingMonth.reservationsCount += 1;
+      if (period === 'PAST') existingMonth.pastReservationsCount += 1;
+      existingMonth.billedPen = round2(existingMonth.billedPen + r.totalAmountPen);
+      existingMonth.collectedPen = round2(existingMonth.collectedPen + r.amountPaidPen);
+      existingMonth.pendingPen = round2(existingMonth.pendingPen + r.pendingBalancePen);
+      monthlyMap.set(monthKey, existingMonth);
+    }
+
+    const dailyBalances = Array.from(dailyMap.values()).sort((a, b) =>
+      b.date.localeCompare(a.date)
+    );
+    const monthlyBalances = Array.from(monthlyMap.values()).sort((a, b) =>
+      b.month.localeCompare(a.month)
+    );
+
     // Registro de Huéspedes (D.S. N.° 001-2015-MINCETUR): solo del alcance autorizado
     const guestRegistry = reservations.flatMap((res) =>
       res.guests.map((g) => ({
@@ -198,9 +313,16 @@ export async function GET() {
         totalActiveRevenuePen,
         totalCollectedPen,
         totalPendingPen,
+        previousBilledPen,
+        previousCollectedPen,
+        previousPendingPen,
         openComplaintsCount: complaints.filter((c) => c.status !== 'ATENDIDO').length,
       },
       branchBalances,
+      historicalBalances: {
+        daily: dailyBalances,
+        monthly: monthlyBalances,
+      },
       locations,
       rooms,
       reservations,
