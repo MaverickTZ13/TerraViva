@@ -2111,8 +2111,25 @@ function CheckoutContent() {
             </div>
           </section>
 
-          {/* PASO 5: Consentimiento Legal Obligatorio (Inicia DESMARCADO) */}
-          <section className="rounded-2xl border border-sand-200 bg-white p-6 shadow-sm">
+          {/* PASO 5: Política de Cancelación No Reembolsable y Consentimiento Legal Obligatorio (Inicia DESMARCADO) */}
+          <section className="space-y-4 rounded-2xl border border-sand-200 bg-white p-6 shadow-sm">
+            {/* Aviso destacado INDECOPI Art. 2° (Deber de Información previa al pago) */}
+            <div className="rounded-xl border border-amber-300 bg-amber-50/80 p-4 text-xs leading-relaxed text-amber-950">
+              <p className="flex items-center gap-1.5 font-bold uppercase tracking-wide text-amber-900">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
+                Política de Cancelación No Reembolsable (INDECOPI — Ley N.° 29571)
+              </p>
+              <p className="mt-1.5">
+                Esta reserva se contrata bajo <strong>Tarifa No Reembolsable</strong>. En caso de
+                cancelación por decisión del huésped o inasistencia (<em>no-show</em>),{' '}
+                <strong>no procede devolución del importe abonado</strong>. Antes de tu fecha de
+                Check-in puedes <strong>reprogramar fechas</strong> desde la sección{' '}
+                <em>&ldquo;Mi Reserva&rdquo;</em> sujeto a disponibilidad. Excepción legal: solo
+                procede devolución o reprogramación ante incumplimiento atribuible al hotel (Art.
+                18°–19°) o caso fortuito / fuerza mayor debidamente acreditada.
+              </p>
+            </div>
+
             <label className="flex cursor-pointer items-start gap-3">
               <input
                 type="checkbox"
@@ -2123,10 +2140,16 @@ function CheckoutContent() {
               <span className="text-xs leading-relaxed text-charcoal-800">
                 <strong>Declaración obligatoria:</strong> He leído y acepto los{' '}
                 <strong>Términos y Condiciones de Reserva</strong>, incluyendo expresamente la{' '}
+                <strong>Política de Tarifa No Reembolsable</strong> (comprendo que las cancelaciones
+                voluntarias o inasistencia <em>no-show</em> no generan devolución del monto pagado,
+                salvo incumplimiento del hotel o fuerza mayor), la{' '}
                 <strong>Política de Hotel Exclusivo para Adultos (+18) y No Admisión de Mascotas</strong>{' '}
                 (declarando bajo responsabilidad que todos los huéspedes son mayores de 18 años), la{' '}
-                <strong>Política de Daños en Habitación</strong> (cualquier daño ocasionado a la habitación o mobiliario será cobrado en Recepción luego del Check-out), y autorizo el tratamiento de mis datos personales conforme a la{' '}
-                <strong>Política de Protección de Datos Personales (Ley N.° 29733)</strong> y el registro de huéspedes (D.S. N.° 001-2015-MINCETUR).
+                <strong>Política de Daños en Habitación</strong> (cualquier daño ocasionado a la
+                habitación o mobiliario será cobrado en Recepción luego del Check-out), y autorizo
+                el tratamiento de mis datos personales conforme a la{' '}
+                <strong>Política de Protección de Datos Personales (Ley N.° 29733)</strong> y el
+                registro de huéspedes (D.S. N.° 001-2015-MINCETUR).
               </span>
             </label>
 
@@ -2206,6 +2229,9 @@ function CheckoutContent() {
                 <p className="mt-0.5 text-xs text-charcoal-700">
                   Hab. #{room.roomNumber} • Máx. {room.maxCapacity} adultos (+18)
                 </p>
+                <span className="mt-1 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 ring-1 ring-amber-300">
+                  Tarifa No Reembolsable (sin devolución)
+                </span>
               </div>
             </div>
 

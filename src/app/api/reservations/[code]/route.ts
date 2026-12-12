@@ -329,6 +329,17 @@ export async function DELETE(
     const cleanCode = code.trim().toUpperCase();
     const { searchParams } = new URL(request.url);
     const lastName = (searchParams.get('lastName') || '').trim().toLowerCase();
+    const acknowledgeNoRefund = searchParams.get('acknowledgeNoRefund') === 'true';
+
+    if (!acknowledgeNoRefund) {
+      return NextResponse.json(
+        {
+          error:
+            'Debe confirmar expresamente que comprende la Política de Tarifa No Reembolsable (sin devolución del importe abonado — Ley N.° 29571) antes de cancelar la reserva.',
+        },
+        { status: 400 }
+      );
+    }
 
     const reservation = await prisma.reservation.findUnique({
       where: { code: cleanCode },
@@ -368,11 +379,16 @@ export async function DELETE(
       );
     }
 
+    const cancelAuditNote = `Cancelada voluntariamente por el titular en Mi Reserva el ${todayLima}. Política de Tarifa No Reembolsable aceptada al reservar: sin devolución del importe abonado (Ley N.° 29571 — INDECOPI).`;
+
     const updated = await prisma.reservation.update({
       where: { id: reservation.id },
       data: {
         status: 'CANCELLED',
         cancelledAt: new Date(),
+        reliquidationNote: reservation.reliquidationNote
+          ? `${reservation.reliquidationNote} | ${cancelAuditNote}`
+          : cancelAuditNote,
       },
       include: {
         room: { include: { location: true } },
@@ -398,7 +414,10 @@ export async function DELETE(
 
     return NextResponse.json({
       reservation: updated,
-      message: 'Tu reserva ha sido cancelada correctamente y la habitación volvió a quedar Disponible.',
+      refundPolicy: 'NON_REFUNDABLE',
+      refundAmountPen: 0,
+      message:
+        'Tu reserva ha sido cancelada correctamente y la habitación quedó liberada. Conforme a la Tarifa No Reembolsable aceptada al reservar (Ley N.° 29571), no procede devolución del monto abonado.',
     });
   } catch (error) {
     console.error('DELETE /api/reservations/[code] error:', error);

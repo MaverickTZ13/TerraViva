@@ -38,12 +38,12 @@ export async function POST(request: NextRequest) {
     const body = (await request.json()) as Record<string, any>;
     const todayLima = getTodayLima();
 
-    // 1. Validar aceptación obligatoria de términos y protección de datos (Ley N.° 29733)
+    // 1. Validar aceptación obligatoria de términos, tarifa no reembolsable y protección de datos (Ley N.° 29733 / Ley N.° 29571)
     if (body.acceptedTermsAndPrivacy !== true) {
       return NextResponse.json(
         {
           error:
-            'Debe aceptar obligatoriamente los Términos y Condiciones (Política Solo Adultos +18 y Sin Mascotas) y la Política de Protección de Datos Personales (Ley N.° 29733).',
+            'Debe aceptar obligatoriamente los Términos y Condiciones (Política de Tarifa No Reembolsable sin devolución, Solo Adultos +18, Sin Mascotas y Política de Daños) y la Política de Protección de Datos Personales (Ley N.° 29733).',
         },
         { status: 400 }
       );

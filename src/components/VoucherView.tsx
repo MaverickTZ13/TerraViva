@@ -531,15 +531,38 @@ export function VoucherView({ reservation }: { reservation: ReservationVoucherDa
           </div>
         </div>
 
-        {/* Cláusula obligatoria de conservación y cobro de daños en habitación (imprimible en todo comprobante) */}
-        <div className="rounded-xl border border-amber-300 bg-amber-50/80 px-4 py-3 text-xs leading-relaxed text-amber-950">
-          <p className="font-bold uppercase tracking-wide text-amber-900">
-            Política de Conservación y Daños en Habitación
-          </p>
-          <p className="mt-1">
-            Los daños ocasionados a la habitación, mobiliario, equipamiento o instalaciones del hotel serán evaluados al finalizar la estadía y{' '}
-            <strong>cobrados directamente en Recepción luego del Check-out</strong>.
-          </p>
+        {/* Cláusulas legales obligatorias (imprimibles en todo comprobante) */}
+        <div className="space-y-2.5">
+          <div className="rounded-xl border border-amber-300 bg-amber-50/80 px-4 py-3 text-xs leading-relaxed text-amber-950">
+            <p className="font-bold uppercase tracking-wide text-amber-900">
+              Política de Cancelación No Reembolsable (Ley N.° 29571 — INDECOPI)
+            </p>
+            <p className="mt-1">
+              Reserva emitida bajo <strong>Tarifa No Reembolsable</strong> aceptada expresamente
+              antes del pago. Las cancelaciones por decisión del huésped o inasistencia (
+              <em>no-show</em>) <strong>no generan devolución del importe abonado</strong>, salvo
+              incumplimiento atribuible al hotel (Art. 18°–19°) o caso fortuito / fuerza mayor
+              debidamente acreditada. Sujeto a disponibilidad, el titular puede reprogramar fechas
+              desde &ldquo;Mi Reserva&rdquo; antes del Check-in.
+            </p>
+            {reservation.status === 'CANCELLED' && (
+              <p className="mt-1.5 font-semibold text-red-800">
+                Estado de devolución: Reserva cancelada — Sin devolución aplicable según Tarifa No
+                Reembolsable aceptada al confirmar.
+              </p>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-sand-300 bg-sand-50 px-4 py-3 text-xs leading-relaxed text-charcoal-900">
+            <p className="font-bold uppercase tracking-wide text-charcoal-900">
+              Política de Conservación y Daños en Habitación
+            </p>
+            <p className="mt-1">
+              Los daños ocasionados a la habitación, mobiliario, equipamiento o instalaciones del
+              hotel serán evaluados al finalizar la estadía y{' '}
+              <strong>cobrados directamente en Recepción luego del Check-out</strong>.
+            </p>
+          </div>
         </div>
 
         {/* Acciones de impresión */}

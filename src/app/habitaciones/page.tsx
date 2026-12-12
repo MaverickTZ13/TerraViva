@@ -315,6 +315,9 @@ function RoomsCatalogContent() {
                       <span className="block text-[10px] text-olive-700">
                         *0% IGV en checkout para turistas (D.L. 919)
                       </span>
+                      <span className="mt-0.5 block text-[10px] font-semibold text-amber-800">
+                        Tarifa No Reembolsable • Sin devolución (permite cambiar fechas)
+                      </span>
                     </div>
                     <PriceDisplay
                       amountPen={room.pricing.totalAmountPen}

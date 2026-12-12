@@ -38,6 +38,7 @@ function MyReservationContent() {
     text: string;
   } | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [acknowledgeNoRefund, setAcknowledgeNoRefund] = useState(false);
 
   const performLookup = useCallback(async (c: string, ln: string) => {
     setLoading(true);
@@ -45,6 +46,7 @@ function MyReservationContent() {
     setActionFeedback(null);
     setShowModify(false);
     setConfirmCancel(false);
+    setAcknowledgeNoRefund(false);
     try {
       const qs = new URLSearchParams({
         code: c.trim().toUpperCase(),
@@ -130,12 +132,20 @@ function MyReservationContent() {
 
   const handleCancelReservation = async () => {
     if (!reservation) return;
+    if (!acknowledgeNoRefund) {
+      setActionFeedback({
+        type: 'err',
+        text: 'Debe marcar la confirmación de Tarifa No Reembolsable (sin devolución) antes de cancelar.',
+      });
+      return;
+    }
     setActionLoading(true);
     setActionFeedback(null);
 
     try {
       const qs = new URLSearchParams({
         lastName: lastName || reservation.holderLastName,
+        acknowledgeNoRefund: 'true',
       });
       const res = await fetch(
         `/api/reservations/${encodeURIComponent(reservation.code)}?${qs.toString()}`,
@@ -147,9 +157,10 @@ function MyReservationContent() {
       } else {
         setReservation(data.reservation);
         setConfirmCancel(false);
+        setAcknowledgeNoRefund(false);
         setActionFeedback({
           type: 'ok',
-          text: data.message || 'Reserva cancelada correctamente.',
+          text: data.message || 'Reserva cancelada correctamente (Tarifa No Reembolsable: sin devolución).',
         });
       }
     } catch {
@@ -391,28 +402,68 @@ function MyReservationContent() {
               </form>
             )}
 
-            {/* Confirmación de cancelación */}
+            {/* Confirmación blindada de cancelación (Tarifa No Reembolsable — INDECOPI) */}
             {confirmCancel && reservation.status === 'CONFIRMED' && (
-              <div className="mt-4 flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-xs font-medium text-red-900">
-                  ¿Confirmas que deseas cancelar permanentemente la reserva{' '}
-                  <strong>{reservation.code}</strong>? Las fechas quedarán liberadas de inmediato.
-                </p>
-                <div className="flex gap-2">
+              <div className="mt-4 space-y-3 rounded-xl border border-red-300 bg-red-50 p-4">
+                <div className="space-y-1 text-xs text-red-950">
+                  <p className="font-bold uppercase tracking-wide text-red-800">
+                    Aviso Importante — Tarifa No Reembolsable (Ley N.° 29571)
+                  </p>
+                  <p>
+                    Al cancelar voluntariamente la reserva <strong>{reservation.code}</strong>, las
+                    fechas quedarán liberadas de inmediato y{' '}
+                    <strong>no corresponde devolución del importe abonado</strong>, conforme a la
+                    Política de Tarifa No Reembolsable aceptada al reservar (salvo incumplimiento
+                    del hotel o fuerza mayor acreditada).
+                  </p>
+                  <p className="text-red-900/90">
+                    ¿Prefieres no perder tu estadía? Puedes <strong>modificar tus fechas</strong>{' '}
+                    en lugar de cancelar.
+                  </p>
+                </div>
+
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-red-200 bg-white/80 p-3 text-xs text-charcoal-900">
+                  <input
+                    type="checkbox"
+                    checked={acknowledgeNoRefund}
+                    onChange={(e) => setAcknowledgeNoRefund(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded accent-red-600"
+                  />
+                  <span>
+                    Confirmo que deseo cancelar permanentemente esta reserva y comprendo que es una{' '}
+                    <strong>Tarifa No Reembolsable sin devolución de dinero</strong>.
+                  </span>
+                </label>
+
+                <div className="flex flex-wrap justify-end gap-2">
                   <button
                     type="button"
-                    onClick={() => setConfirmCancel(false)}
-                    className="rounded-lg border border-sand-300 bg-white px-3 py-1.5 text-xs font-semibold text-charcoal-800"
+                    onClick={() => {
+                      setConfirmCancel(false);
+                      setAcknowledgeNoRefund(false);
+                      setShowModify(true);
+                    }}
+                    className="rounded-lg border border-olive-600/40 bg-olive-50 px-3 py-1.5 text-xs font-semibold text-olive-800 hover:bg-olive-100"
+                  >
+                    Mejor modificar fechas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmCancel(false);
+                      setAcknowledgeNoRefund(false);
+                    }}
+                    className="rounded-lg border border-sand-300 bg-white px-3 py-1.5 text-xs font-semibold text-charcoal-800 hover:bg-sand-100"
                   >
                     Mantener reserva
                   </button>
                   <button
                     type="button"
-                    disabled={actionLoading}
+                    disabled={actionLoading || !acknowledgeNoRefund}
                     onClick={handleCancelReservation}
-                    className="rounded-lg bg-red-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                    className="rounded-lg bg-red-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    {actionLoading ? 'Cancelando...' : 'Sí, cancelar reserva'}
+                    {actionLoading ? 'Cancelando...' : 'Sí, cancelar sin reembolso'}
                   </button>
                 </div>
               </div>
