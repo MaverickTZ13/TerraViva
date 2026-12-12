@@ -1561,29 +1561,71 @@ export default function ReceptionPage() {
                                 <strong>S/ {room.basePricePen.toFixed(2)}</strong>
                               </p>
 
-                              <div className="mt-3 grid grid-cols-2 gap-1.5 border-t border-sand-100 pt-3">
-                                {(
-                                  [
-                                    ['AVAILABLE', 'Disponible'],
-                                    ['RESERVED', 'Reservada'],
-                                    ['OCCUPIED', 'Ocupada'],
-                                    ['CLEANING', 'En Limpieza'],
-                                  ] as const
-                                ).map(([st, label]) => (
-                                  <button
-                                    key={st}
-                                    type="button"
-                                    disabled={room.status === st || busyId === room.id}
-                                    onClick={() => handleRoomStatusChange(room.id, st)}
-                                    className={`rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors ${
-                                      room.status === st
-                                        ? 'bg-charcoal-900 text-white'
-                                        : 'border border-sand-300 bg-sand-50 text-charcoal-800 hover:bg-sand-100'
-                                    }`}
-                                  >
-                                    {label}
-                                  </button>
-                                ))}
+                              <div className="mt-3 border-t border-sand-100 pt-3">
+                                {room.status === 'OCCUPIED' && (
+                                  <div className="space-y-2">
+                                    <p className="flex items-center gap-1 text-[11px] font-semibold text-terracotta-700">
+                                      <Lock className="h-3.5 w-3.5 shrink-0" />
+                                      Ocupada: requiere Check-out validado antes de pasar a Limpieza / Disponible.
+                                    </p>
+                                    <button
+                                      type="button"
+                                      onClick={() => setActiveTab('RESERVATIONS')}
+                                      className="w-full rounded-lg border border-terracotta-300 bg-terracotta-50 px-2.5 py-1.5 text-[11px] font-bold text-terracotta-800 hover:bg-terracotta-100"
+                                    >
+                                      Ir a Gestión de Reservas (Check-out) →
+                                    </button>
+                                  </div>
+                                )}
+
+                                {room.status === 'CLEANING' && (
+                                  <div className="space-y-2">
+                                    <p className="text-[11px] text-blue-800">
+                                      Check-out validado. Oculta en el catálogo hasta confirmar limpieza.
+                                    </p>
+                                    <button
+                                      type="button"
+                                      disabled={busyId === room.id}
+                                      onClick={() => handleRoomStatusChange(room.id, 'AVAILABLE')}
+                                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-olive-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-olive-700 disabled:opacity-50"
+                                    >
+                                      <CheckCircle2 className="h-3.5 w-3.5" />
+                                      Confirmar Limpieza → Disponible
+                                    </button>
+                                  </div>
+                                )}
+
+                                {room.status === 'AVAILABLE' && (
+                                  <div className="space-y-2">
+                                    <p className="text-[11px] text-olive-700">
+                                      Visible en el catálogo. Pasa a Ocupada automáticamente al hacer Check-in.
+                                    </p>
+                                    <button
+                                      type="button"
+                                      disabled={busyId === room.id}
+                                      onClick={() => handleRoomStatusChange(room.id, 'CLEANING')}
+                                      className="w-full rounded-lg border border-sand-300 bg-sand-50 px-2.5 py-1.5 text-[11px] font-semibold text-charcoal-800 hover:bg-sand-100 disabled:opacity-50"
+                                    >
+                                      Enviar a Limpieza / Mantenimiento
+                                    </button>
+                                  </div>
+                                )}
+
+                                {room.status === 'RESERVED' && (
+                                  <div className="space-y-2">
+                                    <p className="flex items-center gap-1 text-[11px] font-semibold text-amber-800">
+                                      <Lock className="h-3.5 w-3.5 shrink-0" />
+                                      Reservada para hoy: gestiona Check-in o Cancelación en Reservas.
+                                    </p>
+                                    <button
+                                      type="button"
+                                      onClick={() => setActiveTab('RESERVATIONS')}
+                                      className="w-full rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
+                                    >
+                                      Ir a Gestión de Reservas →
+                                    </button>
+                                  </div>
+                                )}
                               </div>
                             </div>
                           );
