@@ -1492,7 +1492,8 @@ function CheckoutContent() {
                 </label>
                 <input
                   type="text"
-                  minLength={2}
+                  minLength={1}
+                  maxLength={120}
                   value={holderFirstName}
                   readOnly={holderReniecLocked}
                   onChange={(e) => {
@@ -1527,7 +1528,8 @@ function CheckoutContent() {
                 </label>
                 <input
                   type="text"
-                  minLength={2}
+                  minLength={1}
+                  maxLength={120}
                   value={holderLastName}
                   readOnly={holderReniecLocked}
                   onChange={(e) => {
@@ -1713,7 +1715,8 @@ function CheckoutContent() {
                           </label>
                           <input
                             type="text"
-                            minLength={2}
+                            minLength={1}
+                            maxLength={120}
                             value={comp.firstName}
                             readOnly={Boolean(comp.reniecLocked)}
                             onChange={(e) => {
@@ -1751,7 +1754,8 @@ function CheckoutContent() {
                           </label>
                           <input
                             type="text"
-                            minLength={2}
+                            minLength={1}
+                            maxLength={120}
                             value={comp.lastName}
                             readOnly={Boolean(comp.reniecLocked)}
                             onChange={(e) => {

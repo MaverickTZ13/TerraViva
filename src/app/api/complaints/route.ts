@@ -41,41 +41,34 @@ export async function POST(request: NextRequest) {
     const address = String(body.address || '').trim();
     const detail = String(body.detail || '').trim();
     const reqText = String(body.request || '').trim();
-    const reservationCode = String(body.reservationCode || '').trim().toUpperCase();
+    const rawReservationCode = String(body.reservationCode || '').trim().toUpperCase();
+    let reservationCode: string | null = null;
+    let locationName = locationNameInput || 'Tierra Viva Trujillo';
 
-    if (!reservationCode) {
-      return NextResponse.json(
-        {
-          error:
-            'El código de reserva es obligatorio para registrar una hoja en el Libro de Reclamaciones (ej. TV-8401).',
+    // Código de reserva es OPCIONAL (Ley N.° 29571 — cualquier persona puede presentar un reclamo o queja).
+    // Si el consumidor ingresa uno, se valida contra BD para asociar la reserva y su sede.
+    if (rawReservationCode) {
+      const reservation = await prisma.reservation.findUnique({
+        where: { code: rawReservationCode },
+        include: {
+          room: { include: { location: true } },
         },
-        { status: 400 }
-      );
+      });
+
+      if (!reservation) {
+        return NextResponse.json(
+          {
+            error: `No se encontró ninguna reserva con el código "${rawReservationCode}". Verifica el código o déjalo vacío si tu reclamo/queja no está asociado a una reserva.`,
+          },
+          { status: 404 }
+        );
+      }
+
+      reservationCode = reservation.code;
+      locationName = reservation.room.location.name || locationName;
     }
 
-    const reservation = await prisma.reservation.findUnique({
-      where: { code: reservationCode },
-      include: {
-        room: { include: { location: true } },
-      },
-    });
-
-    if (!reservation) {
-      return NextResponse.json(
-        {
-          error: `No se encontró ninguna reserva con el código "${reservationCode}". Verifica tu código de confirmación antes de registrar tu hoja de reclamación.`,
-        },
-        { status: 404 }
-      );
-    }
-
-    const locationName = reservation.room.location.name || locationNameInput || 'Tierra Viva Trujillo';
-
-    const fullNameErr = validatePersonName(
-      fullName,
-      'Nombres y Apellidos del Consumidor',
-      { requireTwoWords: true }
-    );
+    const fullNameErr = validatePersonName(fullName, 'Nombre del Consumidor');
     if (fullNameErr) {
       return NextResponse.json({ error: fullNameErr }, { status: 400 });
     }

@@ -133,13 +133,7 @@ export default function LibroReclamacionesPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!reservationCode.trim()) {
-      setError('El código de reserva es obligatorio para registrar tu reclamo o queja.');
-      return;
-    }
-    const nameErr = validatePersonName(fullName, 'Nombres y Apellidos del Consumidor', {
-      requireTwoWords: true,
-    });
+    const nameErr = validatePersonName(fullName, 'Nombre del Consumidor');
     if (nameErr) {
       setError(nameErr);
       return;
@@ -391,13 +385,13 @@ export default function LibroReclamacionesPage() {
 
         {/* Formulario */}
         <form onSubmit={handleSubmit} className="mt-6 space-y-5">
-          {/* Código de reserva OBLIGATORIO */}
+          {/* Código de reserva OPCIONAL (INDECOPI: abierto a cualquier persona, con o sin reserva) */}
           <div className="rounded-xl border border-sand-300 bg-sand-50/80 p-4">
             <label className="mb-1 block text-xs font-bold uppercase tracking-wide text-charcoal-900">
-              Código de Reserva (Obligatorio) *
+              Código de Reserva (Opcional)
             </label>
             <p className="mb-2.5 text-xs text-charcoal-700">
-              Ingresa tu código de confirmación de reserva en Tierra Viva Trujillo para asociar y validar tu hoja de reclamación.
+              Cualquier persona puede registrar un reclamo o queja, haya adquirido o no el servicio. Si cuentas con una reserva, ingresa tu código para vincularla y precargar tus datos.
             </p>
             <div className="flex flex-col gap-2 sm:flex-row">
               <input
@@ -411,8 +405,7 @@ export default function LibroReclamacionesPage() {
                   );
                   if (codeCheckError) setCodeCheckError('');
                 }}
-                placeholder="Ej. TV-8401"
-                required
+                placeholder="Opcional — Ej. TV-8401"
                 className={`flex-1 rounded-lg border px-3 py-2 text-sm font-mono uppercase focus:outline-none ${
                   verifiedRes
                     ? 'cursor-not-allowed border-olive-600/40 bg-olive-50 font-bold text-olive-900'
@@ -490,25 +483,22 @@ export default function LibroReclamacionesPage() {
 
             <div className="sm:col-span-2">
               <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                Nombres y Apellidos del Consumidor (solo letras, mínimo nombre y apellido) *
+                Nombre completo del Consumidor (admite un solo nombre o nombres internacionales) *
               </label>
               <input
                 type="text"
-                minLength={5}
+                minLength={1}
+                maxLength={120}
                 value={fullName}
                 onChange={(e) => setFullName(sanitizePersonNameInput(e.target.value))}
-                placeholder="Ej. María Fernanda Torres Quispe"
+                placeholder="Ej. María Torres, Suharto, O, Jean-Luc O'Connor"
                 required
                 className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm"
               />
               {fullName.trim().length > 0 &&
-                validatePersonName(fullName, 'Nombres y Apellidos del Consumidor', {
-                  requireTwoWords: true,
-                }) && (
+                validatePersonName(fullName, 'Nombre del Consumidor') && (
                   <p className="mt-1 text-[11px] font-medium text-red-700">
-                    {validatePersonName(fullName, 'Nombres y Apellidos del Consumidor', {
-                      requireTwoWords: true,
-                    })}
+                    {validatePersonName(fullName, 'Nombre del Consumidor')}
                   </p>
                 )}
             </div>

@@ -484,63 +484,37 @@ export function evaluateTaxRegime(params: {
 }
 
 /**
- * Sanitiza inputs de nombres y apellidos permitiendo solo letras (incluyendo acentos y Ñ),
- * espacios, guiones y apóstrofes (sin números ni símbolos).
+ * Sanitiza inputs de nombres personales conforme a estándares internacionales (W3C / Unicode):
+ * permite letras de cualquier alfabeto (\p{L}), marcas diacríticas (\p{M}), espacios,
+ * guiones (-), apóstrofes (' / ’) y puntos abreviados (.), eliminando números y símbolos inválidos.
  */
 export function sanitizePersonNameInput(raw: string): string {
   return raw
-    .replace(/[^A-Za-zÁÉÍÓÚáéíóúÑñÜü\s'-]/g, '')
+    .replace(/[^\p{L}\p{M}\s'.’\-]/gu, '')
     .replace(/^\s+/, '')
     .replace(/\s{2,}/g, ' ')
-    .slice(0, 80);
+    .slice(0, 120);
 }
 
 /**
- * Valida estrictamente nombres y apellidos reales:
- * - Solo letras (con tildes/Ñ), espacios, guiones o apóstrofes (prohibido números/símbolos).
- * - Mínimo 2 letras reales (rechaza una sola letra como "A").
- * - Rechaza repeticiones basura (ej. "aa", "aaa", "xxxx").
- * - Opcionalmente exige al menos 2 palabras (Nombre + Apellido) para campos de nombre completo.
+ * Valida nombres personales conforme a normas internacionales (W3C Personal Names Around the World / Unicode):
+ * - Acepta nombres de una sola letra (ej. "O", "U", "A", "李") y monónimos (un solo nombre).
+ * - Acepta letras Unicode de cualquier alfabeto, tildes, diacríticos, espacios, guiones, apóstrofes y puntos.
+ * - Rechaza campos vacíos, números o símbolos ajenos a un nombre personal.
  */
-export function validatePersonName(
-  rawValue: string,
-  fieldLabel: string,
-  options?: { requireTwoWords?: boolean }
-): string | null {
+export function validatePersonName(rawValue: string, fieldLabel: string): string | null {
   const cleaned = rawValue.trim().replace(/\s+/g, ' ');
   if (!cleaned) {
     return `${fieldLabel} es obligatorio.`;
   }
-  if (!/^[A-Za-zÁÉÍÓÚáéíóúÑñÜü\s'-]+$/.test(cleaned)) {
-    return `${fieldLabel} solo debe contener letras (sin números ni símbolos).`;
+  if (cleaned.length > 120) {
+    return `${fieldLabel} no puede superar los 120 caracteres.`;
   }
-
-  const lettersOnly = cleaned.replace(/[^A-Za-zÁÉÍÓÚáéíóúÑñÜü]/g, '');
-  if (lettersOnly.length < 2) {
-    return `${fieldLabel} debe tener al menos 2 letras reales (no se permite una sola letra).`;
+  if (!/^[\p{L}\p{M}\s'.’\-]+$/u.test(cleaned)) {
+    return `${fieldLabel} solo debe contener letras válidas (sin números ni símbolos).`;
   }
-  if (new Set(lettersOnly.toLowerCase()).size < 2) {
-    return `${fieldLabel} no puede consistir en la misma letra repetida.`;
-  }
-  if (/(.)\1{2,}/i.test(lettersOnly)) {
-    return `${fieldLabel} contiene letras repetidas inválidas. Ingrese un nombre real.`;
-  }
-
-  const words = cleaned
-    .split(/\s+/)
-    .map((w) => w.replace(/[^A-Za-zÁÉÍÓÚáéíóúÑñÜü]/g, ''))
-    .filter(Boolean);
-
-  if (options?.requireTwoWords) {
-    const validWords = words.filter((w) => w.length >= 2);
-    if (validWords.length < 2) {
-      return `${fieldLabel} debe incluir al menos un nombre y un apellido reales (mínimo 2 letras cada uno).`;
-    }
-  } else {
-    const hasValidWord = words.some((w) => w.length >= 2);
-    if (!hasValidWord) {
-      return `${fieldLabel} debe contener al menos una palabra de 2 o más letras.`;
-    }
+  if (!/\p{L}/u.test(cleaned)) {
+    return `${fieldLabel} debe contener al menos una letra.`;
   }
 
   return null;
@@ -548,7 +522,7 @@ export function validatePersonName(
 
 /**
  * Valida campos de texto descriptivo (detalle de queja/reclamo, pedido concreto, domicilio)
- * para bloquear una sola letra, texto basura, caracteres repetidos ("aaaaaa", "......") o solo números.
+ * con soporte Unicode internacional, bloqueando texto basura o caracteres repetidos ("aaaaaa", "......").
  */
 export function validateMeaningfulText(
   rawValue: string,
@@ -560,16 +534,16 @@ export function validateMeaningfulText(
     return `${fieldLabel} debe tener al menos ${options.minChars} caracteres (actual: ${cleaned.length}).`;
   }
 
-  const realWords = cleaned.match(/[A-Za-zÁÉÍÓÚáéíóúÑñÜü]{2,}/g) ?? [];
+  const realWords = cleaned.match(/[\p{L}\p{M}]{1,}/gu) ?? [];
   if (realWords.length < options.minWords) {
-    return `${fieldLabel} debe describirse con al menos ${options.minWords} palabras reales.`;
+    return `${fieldLabel} debe describirse con al menos ${options.minWords} palabras.`;
   }
 
-  if (/(.)\1{3,}/i.test(cleaned)) {
+  if (/(.)\1{4,}/iu.test(cleaned)) {
     return `${fieldLabel} contiene caracteres repetidos sin sentido. Por favor ingresa una descripción clara.`;
   }
 
-  const alphaNum = cleaned.toLowerCase().replace(/[^a-z0-9áéíóúñü]/g, '');
+  const alphaNum = cleaned.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   if (new Set(alphaNum).size < 4) {
     return `${fieldLabel} no parece ser un texto válido. Por favor redacta la información con claridad.`;
   }
