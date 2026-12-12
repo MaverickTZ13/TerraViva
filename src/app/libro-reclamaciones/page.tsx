@@ -13,6 +13,11 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { formatDatePE } from '@/lib/peru-dates';
+import {
+  sanitizePersonNameInput,
+  validateMeaningfulText,
+  validatePersonName,
+} from '@/lib/validators';
 
 interface VerifiedReservation {
   code: string;
@@ -130,6 +135,37 @@ export default function LibroReclamacionesPage() {
     setError('');
     if (!reservationCode.trim()) {
       setError('El código de reserva es obligatorio para registrar tu reclamo o queja.');
+      return;
+    }
+    const nameErr = validatePersonName(fullName, 'Nombres y Apellidos del Consumidor', {
+      requireTwoWords: true,
+    });
+    if (nameErr) {
+      setError(nameErr);
+      return;
+    }
+    const addrErr = validateMeaningfulText(address, 'El domicilio', {
+      minChars: 8,
+      minWords: 2,
+    });
+    if (addrErr) {
+      setError(addrErr);
+      return;
+    }
+    const detErr = validateMeaningfulText(detail, `El detalle del ${type.toLowerCase()}`, {
+      minChars: 20,
+      minWords: 3,
+    });
+    if (detErr) {
+      setError(detErr);
+      return;
+    }
+    const reqErr = validateMeaningfulText(requestText, 'El pedido concreto del consumidor', {
+      minChars: 10,
+      minWords: 2,
+    });
+    if (reqErr) {
+      setError(reqErr);
       return;
     }
     setSubmitting(true);
@@ -454,15 +490,27 @@ export default function LibroReclamacionesPage() {
 
             <div className="sm:col-span-2">
               <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                Nombres y Apellidos del Consumidor *
+                Nombres y Apellidos del Consumidor (solo letras, mínimo nombre y apellido) *
               </label>
               <input
                 type="text"
+                minLength={5}
                 value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
+                onChange={(e) => setFullName(sanitizePersonNameInput(e.target.value))}
+                placeholder="Ej. María Fernanda Torres Quispe"
                 required
                 className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm"
               />
+              {fullName.trim().length > 0 &&
+                validatePersonName(fullName, 'Nombres y Apellidos del Consumidor', {
+                  requireTwoWords: true,
+                }) && (
+                  <p className="mt-1 text-[11px] font-medium text-red-700">
+                    {validatePersonName(fullName, 'Nombres y Apellidos del Consumidor', {
+                      requireTwoWords: true,
+                    })}
+                  </p>
+                )}
             </div>
 
             <div>
@@ -539,44 +587,103 @@ export default function LibroReclamacionesPage() {
             </div>
 
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                Domicilio *
+              <label className="mb-1 flex items-center justify-between text-xs font-semibold text-charcoal-800">
+                <span>Domicilio *</span>
+                <span className="font-normal text-[11px] text-charcoal-600">
+                  {address.trim().length} / 8 caracteres mínimos
+                </span>
               </label>
               <input
                 type="text"
+                minLength={8}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
+                placeholder="Ej. Av. Larco 450, Urb. San Andrés, Trujillo"
                 required
                 className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm"
               />
+              {address.trim().length > 0 &&
+                validateMeaningfulText(address, 'El domicilio', {
+                  minChars: 8,
+                  minWords: 2,
+                }) && (
+                  <p className="mt-1 text-[11px] font-medium text-red-700">
+                    {validateMeaningfulText(address, 'El domicilio', {
+                      minChars: 8,
+                      minWords: 2,
+                    })}
+                  </p>
+                )}
             </div>
 
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                Detalle del {type} *
+              <label className="mb-1 flex items-center justify-between text-xs font-semibold text-charcoal-800">
+                <span>Detalle del {type} *</span>
+                <span
+                  className={`font-normal text-[11px] ${
+                    detail.trim().length >= 20 ? 'font-semibold text-olive-700' : 'text-charcoal-600'
+                  }`}
+                >
+                  {detail.trim().length} / 20 caracteres mínimos (mín. 3 palabras)
+                </span>
               </label>
               <textarea
                 rows={4}
+                minLength={20}
                 value={detail}
                 onChange={(e) => setDetail(e.target.value)}
                 required
-                placeholder="Describe los hechos con claridad (fecha, servicio, situación ocurrida)..."
+                placeholder="Describe los hechos con claridad (fecha, servicio, situación ocurrida — mínimo 20 caracteres)..."
                 className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm"
               />
+              {detail.trim().length > 0 &&
+                validateMeaningfulText(detail, `El detalle del ${type.toLowerCase()}`, {
+                  minChars: 20,
+                  minWords: 3,
+                }) && (
+                  <p className="mt-1 text-[11px] font-medium text-red-700">
+                    {validateMeaningfulText(detail, `El detalle del ${type.toLowerCase()}`, {
+                      minChars: 20,
+                      minWords: 3,
+                    })}
+                  </p>
+                )}
             </div>
 
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                Pedido concreto del consumidor *
+              <label className="mb-1 flex items-center justify-between text-xs font-semibold text-charcoal-800">
+                <span>Pedido concreto del consumidor *</span>
+                <span
+                  className={`font-normal text-[11px] ${
+                    requestText.trim().length >= 10
+                      ? 'font-semibold text-olive-700'
+                      : 'text-charcoal-600'
+                  }`}
+                >
+                  {requestText.trim().length} / 10 caracteres mínimos (mín. 2 palabras)
+                </span>
               </label>
               <textarea
                 rows={2}
+                minLength={10}
                 value={requestText}
                 onChange={(e) => setRequestText(e.target.value)}
                 required
-                placeholder="Indica qué solución o respuesta solicitas..."
+                placeholder="Indica qué solución o respuesta solicitas (mínimo 10 caracteres)..."
                 className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm"
               />
+              {requestText.trim().length > 0 &&
+                validateMeaningfulText(requestText, 'El pedido concreto del consumidor', {
+                  minChars: 10,
+                  minWords: 2,
+                }) && (
+                  <p className="mt-1 text-[11px] font-medium text-red-700">
+                    {validateMeaningfulText(requestText, 'El pedido concreto del consumidor', {
+                      minChars: 10,
+                      minWords: 2,
+                    })}
+                  </p>
+                )}
             </div>
           </div>
 

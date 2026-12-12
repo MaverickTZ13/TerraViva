@@ -39,11 +39,13 @@ import {
 } from '@/lib/peru-dates';
 import {
   evaluateTaxRegime,
+  sanitizePersonNameInput,
   sanitizeTamCodeInput,
   SUNAT_BOLETA_ID_THRESHOLD_PEN,
   TAM_CODE_MAX_LENGTH,
   validateAdultBirthDate,
   validateDocumentByType,
+  validatePersonName,
   validateTamCode,
   type BoletaMode,
   type DocType,
@@ -672,6 +674,17 @@ function CheckoutContent() {
       return;
     }
 
+    const holderFirstErr = validatePersonName(holderFirstName, 'Los nombres del titular');
+    if (holderFirstErr) {
+      setSubmitError(holderFirstErr);
+      return;
+    }
+    const holderLastErr = validatePersonName(holderLastName, 'Los apellidos del titular');
+    if (holderLastErr) {
+      setSubmitError(holderLastErr);
+      return;
+    }
+
     const hAge = validateAdultBirthDate(holderBirthDate, 'el titular', todayLima);
     if (!hAge.valid) {
       setSubmitError(hAge.error || 'El titular debe ser mayor de 18 años.');
@@ -680,6 +693,16 @@ function CheckoutContent() {
 
     for (let i = 0; i < companions.length; i++) {
       const comp = companions[i];
+      const cFirstErr = validatePersonName(comp.firstName, `Los nombres del Huésped ${i + 2}`);
+      if (cFirstErr) {
+        setSubmitError(cFirstErr);
+        return;
+      }
+      const cLastErr = validatePersonName(comp.lastName, `Los apellidos del Huésped ${i + 2}`);
+      if (cLastErr) {
+        setSubmitError(cLastErr);
+        return;
+      }
       const cAge = validateAdultBirthDate(
         comp.birthDate,
         `el Huésped ${i + 2}`,
@@ -1469,10 +1492,13 @@ function CheckoutContent() {
                 </label>
                 <input
                   type="text"
+                  minLength={2}
                   value={holderFirstName}
                   readOnly={holderReniecLocked}
                   onChange={(e) => {
-                    if (!holderReniecLocked) setHolderFirstName(e.target.value);
+                    if (!holderReniecLocked) {
+                      setHolderFirstName(sanitizePersonNameInput(e.target.value));
+                    }
                   }}
                   required
                   className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
@@ -1481,6 +1507,13 @@ function CheckoutContent() {
                       : 'border-sand-300 bg-white focus:border-terracotta-500'
                   }`}
                 />
+                {!holderReniecLocked &&
+                  holderFirstName.trim().length > 0 &&
+                  validatePersonName(holderFirstName, 'Los nombres del titular') && (
+                    <p className="mt-1 text-[11px] font-medium text-red-700">
+                      {validatePersonName(holderFirstName, 'Los nombres del titular')}
+                    </p>
+                  )}
               </div>
 
               <div>
@@ -1494,10 +1527,13 @@ function CheckoutContent() {
                 </label>
                 <input
                   type="text"
+                  minLength={2}
                   value={holderLastName}
                   readOnly={holderReniecLocked}
                   onChange={(e) => {
-                    if (!holderReniecLocked) setHolderLastName(e.target.value);
+                    if (!holderReniecLocked) {
+                      setHolderLastName(sanitizePersonNameInput(e.target.value));
+                    }
                   }}
                   required
                   className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
@@ -1506,6 +1542,13 @@ function CheckoutContent() {
                       : 'border-sand-300 bg-white focus:border-terracotta-500'
                   }`}
                 />
+                {!holderReniecLocked &&
+                  holderLastName.trim().length > 0 &&
+                  validatePersonName(holderLastName, 'Los apellidos del titular') && (
+                    <p className="mt-1 text-[11px] font-medium text-red-700">
+                      {validatePersonName(holderLastName, 'Los apellidos del titular')}
+                    </p>
+                  )}
               </div>
 
               <div>
@@ -1670,13 +1713,15 @@ function CheckoutContent() {
                           </label>
                           <input
                             type="text"
+                            minLength={2}
                             value={comp.firstName}
                             readOnly={Boolean(comp.reniecLocked)}
                             onChange={(e) => {
                               if (comp.reniecLocked) return;
+                              const clean = sanitizePersonNameInput(e.target.value);
                               setCompanions((prev) =>
                                 prev.map((c, i) =>
-                                  i === idx ? { ...c, firstName: e.target.value } : c
+                                  i === idx ? { ...c, firstName: clean } : c
                                 )
                               );
                             }}
@@ -1687,6 +1732,13 @@ function CheckoutContent() {
                                 : 'border-sand-300 bg-white'
                             }`}
                           />
+                          {!comp.reniecLocked &&
+                            comp.firstName.trim().length > 0 &&
+                            validatePersonName(comp.firstName, 'Nombres') && (
+                              <p className="mt-1 text-[11px] font-medium text-red-700">
+                                {validatePersonName(comp.firstName, 'Nombres')}
+                              </p>
+                            )}
                         </div>
                         <div>
                           <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-charcoal-800">
@@ -1699,13 +1751,15 @@ function CheckoutContent() {
                           </label>
                           <input
                             type="text"
+                            minLength={2}
                             value={comp.lastName}
                             readOnly={Boolean(comp.reniecLocked)}
                             onChange={(e) => {
                               if (comp.reniecLocked) return;
+                              const clean = sanitizePersonNameInput(e.target.value);
                               setCompanions((prev) =>
                                 prev.map((c, i) =>
-                                  i === idx ? { ...c, lastName: e.target.value } : c
+                                  i === idx ? { ...c, lastName: clean } : c
                                 )
                               );
                             }}
@@ -1716,6 +1770,13 @@ function CheckoutContent() {
                                 : 'border-sand-300 bg-white'
                             }`}
                           />
+                          {!comp.reniecLocked &&
+                            comp.lastName.trim().length > 0 &&
+                            validatePersonName(comp.lastName, 'Apellidos') && (
+                              <p className="mt-1 text-[11px] font-medium text-red-700">
+                                {validatePersonName(comp.lastName, 'Apellidos')}
+                              </p>
+                            )}
                         </div>
                         <div>
                           <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-charcoal-800">

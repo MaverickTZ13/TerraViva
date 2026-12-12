@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { addBusinessDays, getTodayLima } from '@/lib/peru-dates';
-import { validateDocumentByType } from '@/lib/validators';
+import {
+  validateDocumentByType,
+  validateMeaningfulText,
+  validatePersonName,
+} from '@/lib/validators';
 import { getStaffSession } from '@/lib/auth';
 
 export async function GET() {
@@ -67,8 +71,13 @@ export async function POST(request: NextRequest) {
 
     const locationName = reservation.room.location.name || locationNameInput || 'Tierra Viva Trujillo';
 
-    if (fullName.length < 3) {
-      return NextResponse.json({ error: 'Ingrese su nombre y apellidos completos.' }, { status: 400 });
+    const fullNameErr = validatePersonName(
+      fullName,
+      'Nombres y Apellidos del Consumidor',
+      { requireTwoWords: true }
+    );
+    if (fullNameErr) {
+      return NextResponse.json({ error: fullNameErr }, { status: 400 });
     }
     const docErr = validateDocumentByType(docType, docNumber);
     if (docErr) {
@@ -83,20 +92,26 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-    if (address.length < 5) {
-      return NextResponse.json({ error: 'Ingrese su domicilio actual.' }, { status: 400 });
+    const addressErr = validateMeaningfulText(address, 'El domicilio', {
+      minChars: 8,
+      minWords: 2,
+    });
+    if (addressErr) {
+      return NextResponse.json({ error: addressErr }, { status: 400 });
     }
-    if (detail.length < 10) {
-      return NextResponse.json(
-        { error: 'Describa el detalle de su reclamo o queja (mínimo 10 caracteres).' },
-        { status: 400 }
-      );
+    const detailErr = validateMeaningfulText(detail, `El detalle del ${type.toLowerCase()}`, {
+      minChars: 20,
+      minWords: 3,
+    });
+    if (detailErr) {
+      return NextResponse.json({ error: detailErr }, { status: 400 });
     }
-    if (reqText.length < 5) {
-      return NextResponse.json(
-        { error: 'Indique su pedido concreto frente al reclamo o queja.' },
-        { status: 400 }
-      );
+    const reqErr = validateMeaningfulText(reqText, 'El pedido concreto del consumidor', {
+      minChars: 10,
+      minWords: 2,
+    });
+    if (reqErr) {
+      return NextResponse.json({ error: reqErr }, { status: 400 });
     }
 
     const todayLima = getTodayLima();

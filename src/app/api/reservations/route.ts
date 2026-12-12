@@ -4,6 +4,7 @@ import {
   evaluateTaxRegime,
   validateAdultBirthDate,
   validateDocumentByType,
+  validatePersonName,
   validateStayDates,
   type DocType,
   type TaxStatus,
@@ -110,11 +111,13 @@ export async function POST(request: NextRequest) {
     const holderDocNumber = String(body.holderDocNumber || '').trim();
     const holderNationality = String(body.holderNationality || 'Perú').trim();
 
-    if (holderFirstName.length < 2 || holderLastName.length < 2) {
-      return NextResponse.json(
-        { error: 'Los nombres y apellidos del titular son obligatorios.' },
-        { status: 400 }
-      );
+    const firstNameErr = validatePersonName(holderFirstName, 'Los nombres del titular');
+    if (firstNameErr) {
+      return NextResponse.json({ error: firstNameErr }, { status: 400 });
+    }
+    const lastNameErr = validatePersonName(holderLastName, 'Los apellidos del titular');
+    if (lastNameErr) {
+      return NextResponse.json({ error: lastNameErr }, { status: 400 });
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(holderEmail)) {
       return NextResponse.json(
@@ -175,11 +178,13 @@ export async function POST(request: NextRequest) {
       const cNat = String(comp.nationality || 'Perú').trim();
       const cBirth = String(comp.birthDate || '').trim();
 
-      if (cFirst.length < 2 || cLast.length < 2) {
-        return NextResponse.json(
-          { error: `Debe ingresar nombres y apellidos completos del Huésped ${idx}.` },
-          { status: 400 }
-        );
+      const cFirstErr = validatePersonName(cFirst, `Los nombres del Huésped ${idx}`);
+      if (cFirstErr) {
+        return NextResponse.json({ error: cFirstErr }, { status: 400 });
+      }
+      const cLastErr = validatePersonName(cLast, `Los apellidos del Huésped ${idx}`);
+      if (cLastErr) {
+        return NextResponse.json({ error: cLastErr }, { status: 400 });
       }
 
       const cDocErr = validateDocumentByType(cDocType, cDocNum);
