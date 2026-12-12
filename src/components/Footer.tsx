@@ -102,7 +102,7 @@ export function Footer() {
                 Libro de Reclamaciones
               </span>
               <span className="block text-[11px] text-sand-300">
-                Virtual • Respuesta máx. 15 días hábiles (Ley N.° 31435)
+                Físico en Recepción (Trujillo) • 24/7 • Plazo máx. 15 días hábiles
               </span>
             </div>
           </Link>
