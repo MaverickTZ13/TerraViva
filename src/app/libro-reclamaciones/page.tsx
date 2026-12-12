@@ -325,10 +325,16 @@ export default function LibroReclamacionesPage() {
               </label>
               <select
                 value={docType}
-                onChange={(e) => setDocType(e.target.value)}
+                onChange={(e) => {
+                  const nextType = e.target.value;
+                  setDocType(nextType);
+                  if (nextType === 'DNI') {
+                    setDocNumber((prev) => prev.replace(/\D/g, '').slice(0, 8));
+                  }
+                }}
                 className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm"
               >
-                <option value="DNI">DNI</option>
+                <option value="DNI">DNI (8 dígitos)</option>
                 <option value="CE">Carné de Extranjería</option>
                 <option value="PASSPORT">Pasaporte</option>
               </select>
@@ -339,8 +345,19 @@ export default function LibroReclamacionesPage() {
               </label>
               <input
                 type="text"
+                inputMode={docType === 'DNI' ? 'numeric' : 'text'}
+                pattern={docType === 'DNI' ? '[0-9]*' : undefined}
+                maxLength={docType === 'DNI' ? 8 : docType === 'CE' ? 12 : 15}
                 value={docNumber}
-                onChange={(e) => setDocNumber(e.target.value)}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setDocNumber(
+                    docType === 'DNI'
+                      ? raw.replace(/\D/g, '').slice(0, 8)
+                      : raw.replace(/[^A-Za-z0-9-]/g, '').toUpperCase().slice(0, docType === 'CE' ? 12 : 15)
+                  );
+                }}
+                placeholder={docType === 'DNI' ? 'Solo 8 números (ej. 45821930)' : 'Ej. 001234567'}
                 required
                 className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm font-mono"
               />
@@ -360,14 +377,18 @@ export default function LibroReclamacionesPage() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                Teléfono de contacto *
+                Teléfono de contacto (solo números) *
               </label>
               <input
                 type="tel"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={15}
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 15))}
+                placeholder="987654321"
                 required
-                className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm font-mono"
               />
             </div>
 

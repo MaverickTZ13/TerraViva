@@ -52,8 +52,11 @@ export async function POST(request: NextRequest) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return NextResponse.json({ error: 'Ingrese un correo electrónico válido.' }, { status: 400 });
     }
-    if (phone.length < 7) {
-      return NextResponse.json({ error: 'Ingrese un teléfono de contacto válido.' }, { status: 400 });
+    if (!/^\d{7,15}$/.test(phone)) {
+      return NextResponse.json(
+        { error: 'El teléfono de contacto debe contener únicamente números (entre 7 y 15 dígitos).' },
+        { status: 400 }
+      );
     }
     if (address.length < 5) {
       return NextResponse.json({ error: 'Ingrese su domicilio actual.' }, { status: 400 });

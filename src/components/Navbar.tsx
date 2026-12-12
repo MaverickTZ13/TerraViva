@@ -7,7 +7,8 @@ import { Building2, CalendarCheck2, ShieldCheck, Menu, X } from 'lucide-react';
 import { useCurrency } from '@/context/CurrencyContext';
 
 export function Navbar() {
-  const { currency, setCurrency, exchangeRate } = useCurrency();
+  const { currency, setCurrency, exchangeRate, exchangeRateDate, exchangeRateSource } =
+    useCurrency();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -27,7 +28,8 @@ export function Navbar() {
         </span>{' '}
         — No se admiten menores de edad ni mascotas •{' '}
         <span className="text-sand-300">
-          T.C. referencial INDECOPI: 1 USD = S/ {exchangeRate.toFixed(2)}
+          T.C. {exchangeRateSource === 'SUNAT' ? 'SUNAT' : 'referencial'} ({exchangeRateDate}): 1 USD = S/{' '}
+          {exchangeRate.toFixed(3)}
         </span>
       </div>
 

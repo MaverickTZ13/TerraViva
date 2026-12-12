@@ -342,9 +342,13 @@ function MyReservationContent() {
                       </label>
                       <select
                         value={modifyDocType}
-                        onChange={(e) =>
-                          setModifyDocType(e.target.value as 'DNI' | 'CE' | 'PASSPORT')
-                        }
+                        onChange={(e) => {
+                          const nextType = e.target.value as 'DNI' | 'CE' | 'PASSPORT';
+                          setModifyDocType(nextType);
+                          if (nextType === 'DNI') {
+                            setModifyDocNumber((prev) => prev.replace(/\D/g, '').slice(0, 8));
+                          }
+                        }}
                         className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm"
                       >
                         <option value="DNI">DNI (8 dígitos)</option>
@@ -358,9 +362,26 @@ function MyReservationContent() {
                       </label>
                       <input
                         type="text"
+                        inputMode={modifyDocType === 'DNI' ? 'numeric' : 'text'}
+                        pattern={modifyDocType === 'DNI' ? '[0-9]*' : undefined}
+                        maxLength={
+                          modifyDocType === 'DNI' ? 8 : modifyDocType === 'CE' ? 12 : 15
+                        }
                         value={modifyDocNumber}
-                        onChange={(e) => setModifyDocNumber(e.target.value)}
-                        placeholder="Ej. 45821930"
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setModifyDocNumber(
+                            modifyDocType === 'DNI'
+                              ? raw.replace(/\D/g, '').slice(0, 8)
+                              : raw
+                                  .replace(/[^A-Za-z0-9-]/g, '')
+                                  .toUpperCase()
+                                  .slice(0, modifyDocType === 'CE' ? 12 : 15)
+                          );
+                        }}
+                        placeholder={
+                          modifyDocType === 'DNI' ? 'Solo 8 números (ej. 45821930)' : 'Ej. 001234567'
+                        }
                         required
                         className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm font-mono"
                       />

@@ -26,7 +26,7 @@ export function PriceDisplay({
   forceExchangeRate,
   align = 'left',
 }: PriceDisplayProps) {
-  const { currency, exchangeRate } = useCurrency();
+  const { currency, exchangeRate, exchangeRateSource } = useCurrency();
   const rate = forceExchangeRate ?? exchangeRate;
 
   if (currency === 'PEN') {
@@ -50,7 +50,7 @@ export function PriceDisplay({
         {suffix}
       </span>
       <span className={subClassName}>
-        Ref. {formatPen(amountPen)} (T.C. S/ {rate.toFixed(2)})
+        Ref. {formatPen(amountPen)} (T.C. {exchangeRateSource} S/ {rate.toFixed(3)})
       </span>
     </span>
   );

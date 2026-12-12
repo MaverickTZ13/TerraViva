@@ -97,7 +97,7 @@ const FOREIGN_COUNTRIES = [
 
 function CheckoutContent() {
   const searchParams = useSearchParams();
-  const { currency } = useCurrency();
+  const { currency, exchangeRate } = useCurrency();
   const todayLima = getTodayLima();
 
   const roomId = searchParams.get('roomId') || '';
@@ -387,8 +387,17 @@ function CheckoutContent() {
       addonAirportTransfer,
       addonLateCheckout,
       promoCode: appliedPromo?.code ?? null,
+      exchangeRate,
     });
-  }, [room, nights, liveTaxEval.igvExempt, addonAirportTransfer, addonLateCheckout, appliedPromo]);
+  }, [
+    room,
+    nights,
+    liveTaxEval.igvExempt,
+    addonAirportTransfer,
+    addonLateCheckout,
+    appliedPromo,
+    exchangeRate,
+  ]);
 
   // Regla SUNAT (R.S. N.° 007-99/SUNAT): Boleta > S/ 700.00 exige obligatoriamente documento de identidad
   const exceedsSunat700 = pricing.totalAmountPen > SUNAT_BOLETA_ID_THRESHOLD_PEN;
@@ -531,7 +540,9 @@ function CheckoutContent() {
         setHolderLastName(rec.lastName);
         setHolderNationality(rec.nationality || 'Perú');
         if (rec.email && !holderEmail) setHolderEmail(rec.email);
-        if (rec.phone && !holderPhone) setHolderPhone(rec.phone);
+        if (rec.phone && !holderPhone) {
+          setHolderPhone(rec.phone.replace(/\D/g, '').slice(0, 15));
+        }
         setHolderReniecLocked(true);
         setHolderBirthDateLocked(Boolean(rec.birthDate));
         if (rec.birthDate) {
@@ -1039,12 +1050,14 @@ function CheckoutContent() {
                         <div className="flex gap-1.5">
                           <input
                             type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
                             maxLength={11}
                             value={ruc}
                             readOnly={rucSunatLocked}
                             onChange={(e) => {
                               if (rucSunatLocked) return;
-                              setRuc(e.target.value.replace(/\D/g, ''));
+                              setRuc(e.target.value.replace(/\D/g, '').slice(0, 11));
                               setRucLookupMsg(null);
                             }}
                             placeholder="20100047218"
@@ -1325,7 +1338,11 @@ function CheckoutContent() {
                     disabled={holderReniecLocked}
                     onChange={(e) => {
                       if (holderReniecLocked) return;
-                      setHolderDocType(e.target.value as DocType);
+                      const nextType = e.target.value as DocType;
+                      setHolderDocType(nextType);
+                      if (nextType === 'DNI') {
+                        setHolderDocNumber((prev) => prev.replace(/\D/g, '').slice(0, 8));
+                      }
                       setDniLookupMsg('');
                     }}
                     className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
@@ -1363,6 +1380,16 @@ function CheckoutContent() {
                 <div className="flex gap-1.5">
                   <input
                     type="text"
+                    inputMode={
+                      taxStatus === 'RESIDENT' && holderDocType === 'DNI'
+                        ? 'numeric'
+                        : 'text'
+                    }
+                    pattern={
+                      taxStatus === 'RESIDENT' && holderDocType === 'DNI'
+                        ? '[0-9]*'
+                        : undefined
+                    }
                     maxLength={
                       taxStatus === 'FOREIGN_TOURIST' || holderDocType === 'PASSPORT'
                         ? 15
@@ -1374,7 +1401,18 @@ function CheckoutContent() {
                     readOnly={holderReniecLocked}
                     onChange={(e) => {
                       if (!holderReniecLocked) {
-                        setHolderDocNumber(e.target.value);
+                        const raw = e.target.value;
+                        const isDni = taxStatus === 'RESIDENT' && holderDocType === 'DNI';
+                        const maxLen =
+                          taxStatus === 'FOREIGN_TOURIST' || holderDocType === 'PASSPORT'
+                            ? 15
+                            : isDni
+                              ? 8
+                              : 12;
+                        const cleaned = isDni
+                          ? raw.replace(/\D/g, '').slice(0, 8)
+                          : raw.replace(/[^A-Za-z0-9-]/g, '').toUpperCase().slice(0, maxLen);
+                        setHolderDocNumber(cleaned);
                         if (guestOverlapError) setGuestOverlapError('');
                       }
                     }}
@@ -1566,15 +1604,18 @@ function CheckoutContent() {
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                  Teléfono / WhatsApp *
+                  Teléfono / WhatsApp (solo números) *
                 </label>
                 <input
                   type="tel"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={15}
                   value={holderPhone}
-                  onChange={(e) => setHolderPhone(e.target.value)}
-                  placeholder="+51 987 654 321"
+                  onChange={(e) => setHolderPhone(e.target.value.replace(/\D/g, '').slice(0, 15))}
+                  placeholder="987654321"
                   required
-                  className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm focus:border-terracotta-500 focus:outline-none"
+                  className="w-full rounded-lg border border-sand-300 bg-white px-3 py-2 text-sm font-mono focus:border-terracotta-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -1723,10 +1764,18 @@ function CheckoutContent() {
                             disabled={Boolean(comp.reniecLocked)}
                             onChange={(e) => {
                               if (comp.reniecLocked) return;
+                              const nextType = e.target.value as DocType;
                               setCompanions((prev) =>
                                 prev.map((c, i) =>
                                   i === idx
-                                    ? { ...c, docType: e.target.value as DocType }
+                                    ? {
+                                        ...c,
+                                        docType: nextType,
+                                        docNumber:
+                                          nextType === 'DNI'
+                                            ? c.docNumber.replace(/\D/g, '').slice(0, 8)
+                                            : c.docNumber,
+                                      }
                                     : c
                                 )
                               );
@@ -1754,6 +1803,8 @@ function CheckoutContent() {
                           <div className="flex gap-1.5">
                             <input
                               type="text"
+                              inputMode={comp.docType === 'DNI' ? 'numeric' : 'text'}
+                              pattern={comp.docType === 'DNI' ? '[0-9]*' : undefined}
                               maxLength={
                                 comp.docType === 'DNI'
                                   ? 8
@@ -1765,12 +1816,27 @@ function CheckoutContent() {
                               readOnly={Boolean(comp.reniecLocked)}
                               onChange={(e) => {
                                 if (comp.reniecLocked) return;
+                                const raw = e.target.value;
+                                const maxLen =
+                                  comp.docType === 'DNI' ? 8 : comp.docType === 'CE' ? 12 : 15;
+                                const cleaned =
+                                  comp.docType === 'DNI'
+                                    ? raw.replace(/\D/g, '').slice(0, 8)
+                                    : raw
+                                        .replace(/[^A-Za-z0-9-]/g, '')
+                                        .toUpperCase()
+                                        .slice(0, maxLen);
                                 setCompanions((prev) =>
                                   prev.map((c, i) =>
-                                    i === idx ? { ...c, docNumber: e.target.value } : c
+                                    i === idx ? { ...c, docNumber: cleaned } : c
                                   )
                                 );
                               }}
+                              placeholder={
+                                comp.docType === 'DNI'
+                                  ? '8 dígitos (solo números)'
+                                  : 'Ej. 001234567'
+                              }
                               required
                               className={`w-full rounded-lg border px-3 py-2 text-sm font-mono ${
                                 comp.reniecLocked

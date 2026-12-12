@@ -9,6 +9,7 @@ import {
   type TaxStatus,
 } from '@/lib/validators';
 import { calculateReservationPricing } from '@/lib/pricing';
+import { getLiveUsdPenRate } from '@/lib/exchange-rate';
 import {
   findGuestOverlap,
   generateNextVoucherNumber,
@@ -121,9 +122,12 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-    if (holderPhone.length < 7) {
+    if (!/^\d{7,15}$/.test(holderPhone)) {
       return NextResponse.json(
-        { error: 'Debe ingresar un teléfono de contacto válido.' },
+        {
+          error:
+            'El teléfono de contacto debe contener únicamente números (entre 7 y 15 dígitos).',
+        },
         { status: 400 }
       );
     }
@@ -318,7 +322,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 11. Recalcular precios e impuestos EXCLUSIVAMENTE desde el servidor (nunca confiar en el cliente)
+    // 11. Recalcular precios e impuestos EXCLUSIVAMENTE desde el servidor (con tipo de cambio SUNAT del día)
+    const liveFx = await getLiveUsdPenRate();
     const pricing = calculateReservationPricing({
       pricePerNightPen: room.basePricePen,
       nights: dateVal.nights,
@@ -326,6 +331,7 @@ export async function POST(request: NextRequest) {
       addonAirportTransfer,
       addonLateCheckout,
       promoCode: typeof body.promoCode === 'string' ? body.promoCode : null,
+      exchangeRate: liveFx.rate,
     });
 
     const code = await generateReservationCode();

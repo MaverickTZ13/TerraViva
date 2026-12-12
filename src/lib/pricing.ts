@@ -5,7 +5,8 @@
  */
 
 export const IGV_RATE = 0.18;
-export const EXCHANGE_RATE_PEN_PER_USD = 3.75;
+/** Tipo de cambio referencial SUNAT vigente (respaldo si la API SUNAT en vivo no responde) */
+export const EXCHANGE_RATE_PEN_PER_USD = 3.477;
 
 export const ADDON_CATALOG = {
   airportTransfer: {
@@ -64,6 +65,7 @@ export interface PricingInput {
   addonAirportTransfer?: boolean;
   addonLateCheckout?: boolean;
   promoCode?: string | null;
+  exchangeRate?: number;
 }
 
 export interface PricingBreakdown {
@@ -138,6 +140,9 @@ export function calculateReservationPricing(input: PricingInput): PricingBreakdo
     totalIgvPen,
     totalAmountPen,
     igvExempt: input.igvExempt,
-    exchangeRate: EXCHANGE_RATE_PEN_PER_USD,
+    exchangeRate:
+      typeof input.exchangeRate === 'number' && input.exchangeRate > 0
+        ? input.exchangeRate
+        : EXCHANGE_RATE_PEN_PER_USD,
   };
 }
