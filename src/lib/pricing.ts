@@ -1,10 +1,15 @@
 /**
- * Motor de cálculo tarifario y tributario peruano (IGV 18%, D.L. N.° 919 y doble moneda INDECOPI Art. 6°).
+ * Motor de cálculo tarifario y tributario peruano:
+ * - Tasa especial MYPE Hotelera 2026: 10.5% (8% IGV especial Ley N.° 31556 / Ley N.° 32219 + 2.5% IPM Ley N.° 32387).
+ * - Exoneración de hospedaje 0% para turistas extranjeros no domiciliados ≤ 60 días (D.L. N.° 919).
+ * - Doble moneda referencial INDECOPI Art. 6°.
  * Todos los cálculos se realizan con redondeo exacto a 2 decimales garantizando que:
  * Subtotal + IGV === Total al céntimo.
  */
 
-export const IGV_RATE = 0.18;
+export const IGV_RATE = 0.105; // 8.0% IGV especial MYPE Hotelera (Ley 31556 / 32219) + 2.5% IPM (Ley 32387)
+export const IGV_PERCENT_LABEL = '10.5%';
+export const IGV_LEGAL_DETAIL = '10.5% (8% IGV + 2.5% IPM — Leyes N.° 31556 / 32219 / 32387)';
 /** Tipo de cambio referencial SUNAT vigente (respaldo si la API SUNAT en vivo no responde) */
 export const EXCHANGE_RATE_PEN_PER_USD = 3.477;
 
@@ -12,13 +17,13 @@ export const ADDON_CATALOG = {
   airportTransfer: {
     key: 'airportTransfer',
     name: 'Traslado al aeropuerto (privado)',
-    description: 'Recojo o traslado seguro entre aeropuerto y hotel. Servicio gravado con 18% IGV.',
+    description: 'Recojo o traslado seguro entre aeropuerto y hotel. Servicio gravado con IGV 10.5% (MYPE Hotelera).',
     pricePen: 95.0,
   },
   lateCheckout: {
     key: 'lateCheckout',
     name: 'Late Check-out (hasta las 16:00 h)',
-    description: 'Extiende tu salida según disponibilidad. Servicio gravado con 18% IGV.',
+    description: 'Extiende tu salida según disponibilidad. Servicio gravado con IGV 10.5% (MYPE Hotelera).',
     pricePen: 80.0,
   },
 } as const;
@@ -108,7 +113,7 @@ export function calculateReservationPricing(input: PricingInput): PricingBreakdo
   const lodgingIgvPen = input.igvExempt ? 0 : round2(lodgingSubtotalPen * IGV_RATE);
   const lodgingTotalPen = round2(lodgingSubtotalPen + lodgingIgvPen);
 
-  // Servicios adicionales (Traslado y Late Check-out): SIEMPRE llevan 18% de IGV.
+  // Servicios adicionales (Traslado y Late Check-out): SIEMPRE llevan IGV 10.5% (no exonerados por D.L. 919).
   let addonsSubtotalPen = 0;
   if (input.addonAirportTransfer) {
     addonsSubtotalPen = round2(addonsSubtotalPen + ADDON_CATALOG.airportTransfer.pricePen);

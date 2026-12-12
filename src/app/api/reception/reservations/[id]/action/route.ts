@@ -102,7 +102,7 @@ export async function POST(
           return NextResponse.json(
             {
               error:
-                'Check-in BLOQUEADO (D.L. N.° 919): Para confirmar Check-in con IGV 0% debe verificar físicamente el Pasaporte y el código TAM (<= 60 días), o bien "Re-liquidar con IGV 18%".',
+                'Check-in BLOQUEADO (D.L. N.° 919): Para confirmar Check-in con IGV 0% debe verificar físicamente el Pasaporte y el código TAM (<= 60 días), o bien "Re-liquidar con IGV 10.5%".',
             },
             { status: 400 }
           );
@@ -140,7 +140,7 @@ export async function POST(
         if (days > 60) {
           return NextResponse.json(
             {
-              error: `El huésped acumulará ${days} días calendario en el Perú (supera el límite de 60 días de SUNAT / D.L. N.° 919). No procede IGV 0%: utilice el botón "Re-liquidar con IGV 18%".`,
+              error: `El huésped acumulará ${days} días calendario en el Perú (supera el límite de 60 días de SUNAT / D.L. N.° 919). No procede IGV 0%: utilice el botón "Re-liquidar con IGV 10.5%".`,
             },
             { status: 400 }
           );
@@ -218,11 +218,11 @@ export async function POST(
       });
     }
 
-    // 3. RE-LIQUIDAR CON IGV 18% (cuando turista no acredita TAM o supera 60 días)
+    // 3. RE-LIQUIDAR CON IGV 10.5% MYPE HOTELERA (cuando turista no acredita TAM o supera 60 días)
     if (action === 'RELIQUIDATE_IGV18') {
       if (!reservation.igvExempt) {
         return NextResponse.json(
-          { error: 'Esta reserva ya tiene el 18% de IGV aplicado.' },
+          { error: 'Esta reserva ya tiene el IGV 10.5% (MYPE Hotelera) aplicado.' },
           { status: 400 }
         );
       }
@@ -274,7 +274,7 @@ export async function POST(
 
       return NextResponse.json({
         reservation: updated,
-        message: `Reserva re-liquidada con 18% IGV (${nextBoletaNumber}). Saldo pendiente generado: S/ ${pendingBalancePen.toFixed(2)}.`,
+        message: `Reserva re-liquidada con IGV 10.5% MYPE Hotelera (${nextBoletaNumber}). Saldo pendiente generado: S/ ${pendingBalancePen.toFixed(2)}.`,
       });
     }
 

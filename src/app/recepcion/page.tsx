@@ -1289,7 +1289,7 @@ export default function ReceptionPage() {
                             )}
                             {res.taxExemptionStatus === 'RELIQUIDATED_IGV18' && (
                               <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-[11px] font-bold text-red-700 ring-1 ring-red-600/30">
-                                Re-liquidada IGV 18%
+                                Re-liquidada IGV 10.5%
                               </span>
                             )}
                           </div>
@@ -1495,7 +1495,7 @@ export default function ReceptionPage() {
                                 >
                                   {liveTamDays <= 60
                                     ? `✓ Permanencia calculada: ${liveTamDays}/60 días calendario (cumple D.L. N.° 919).`
-                                    : `✕ Permanencia calculada: ${liveTamDays} días (> 60 días). No aplica IGV 0%: debe pulsar "Re-liquidar con IGV 18%".`}
+                                    : `✕ Permanencia calculada: ${liveTamDays} días (> 60 días). No aplica IGV 0%: debe pulsar "Re-liquidar con IGV 10.5%".`}
                                 </p>
                               )}
 
@@ -1557,7 +1557,7 @@ export default function ReceptionPage() {
                                 className="inline-flex items-center gap-1.5 rounded-xl bg-terracotta-600 px-4 py-2 text-xs font-bold text-white hover:bg-terracotta-700 disabled:opacity-50"
                               >
                                 <AlertTriangle className="h-3.5 w-3.5" />
-                                Re-liquidar con IGV 18%
+                                Re-liquidar con IGV 10.5%
                               </button>
                             )}
 
@@ -1613,7 +1613,7 @@ export default function ReceptionPage() {
                                 onClick={() => handleReservationAction(res, 'RELIQUIDATE_IGV18')}
                                 className="inline-flex items-center gap-1.5 rounded-xl border border-terracotta-500/40 bg-terracotta-50 px-3.5 py-2 text-xs font-bold text-terracotta-700 hover:bg-terracotta-100"
                               >
-                                Re-liquidar con IGV 18%
+                                Re-liquidar con IGV 10.5%
                               </button>
                             )}
                           </div>

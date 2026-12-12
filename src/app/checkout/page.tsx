@@ -314,7 +314,7 @@ function CheckoutContent() {
         daysInPeru: null as number | null,
         bannerType: 'info' as const,
         bannerText:
-          'Régimen Residente en Perú: aplica 18% de IGV en hospedaje y servicios adicionales.',
+          'Régimen Residente en Perú: aplica tasa especial MYPE Hotelera de 10.5% (8% IGV + 2.5% IPM — Leyes N.° 31556 / 32219 / 32387) en hospedaje y servicios adicionales.',
         voucherLabel: voucherType === 'FACTURA' ? 'Factura Electrónica' : 'Boleta de Venta Electrónica',
       };
     }
@@ -333,8 +333,8 @@ function CheckoutContent() {
         igvExempt: false,
         daysInPeru: nights,
         bannerType: 'exceeded' as const,
-        bannerText: `La estadía (${nights} noches) supera los 60 días calendario permitidos por SUNAT (D.L. N.° 919). Se aplica automáticamente IGV 18%.`,
-        voucherLabel: 'Boleta de Venta Electrónica (IGV 18%)',
+        bannerText: `La estadía (${nights} noches) supera los 60 días calendario permitidos por SUNAT (D.L. N.° 919). Se aplica automáticamente la tasa especial hotelera de 10.5% (8% IGV + 2.5% IPM).`,
+        voucherLabel: 'Boleta de Venta Electrónica (IGV 10.5% MYPE)',
       };
     }
 
@@ -375,8 +375,8 @@ function CheckoutContent() {
       igvExempt: false,
       daysInPeru: totalDays,
       bannerType: 'exceeded' as const,
-      bannerText: `Permanencia calculada de ${totalDays} días calendario: supera los 60 días permitidos por SUNAT (D.L. N.° 919). Se cambia automáticamente a IGV 18%.`,
-      voucherLabel: 'Boleta de Venta Electrónica (IGV 18%)',
+      bannerText: `Permanencia calculada de ${totalDays} días calendario: supera los 60 días permitidos por SUNAT (D.L. N.° 919). Se cambia automáticamente a IGV 10.5% MYPE Hotelera.`,
+      voucherLabel: 'Boleta de Venta Electrónica (IGV 10.5% MYPE)',
     };
   }, [taxStatus, voucherType, notEnteredPeruYet, peruEntryDate, checkIn, checkOut, nights]);
 
@@ -915,7 +915,7 @@ function CheckoutContent() {
                   Peruano o Extranjero Residente en Perú
                 </p>
                 <p className="mt-1 text-xs text-charcoal-700">
-                  DNI / Carné de Extranjería • Aplica <strong>18% IGV</strong> obligatorio (Boleta o Factura con RUC).
+                  DNI / Carné de Extranjería • Aplica <strong>10.5% IGV MYPE Hotelera</strong> (8% IGV + 2.5% IPM — Boleta o Factura con RUC).
                 </p>
               </button>
 
@@ -1989,13 +1989,13 @@ function CheckoutContent() {
             </section>
           )}
 
-          {/* PASO 3: Servicios Adicionales (Add-ons — siempre 18% IGV, sin mascotas) */}
+          {/* PASO 3: Servicios Adicionales (Add-ons — siempre IGV 10.5% MYPE Hotelera, sin mascotas) */}
           <section className="rounded-2xl border border-sand-200 bg-white p-6 shadow-sm">
             <h2 className="font-serif text-xl font-bold text-charcoal-900">
               3. Servicios Adicionales Opcionales
             </h2>
             <p className="mt-1 text-xs text-charcoal-700">
-              <strong>Nota tributaria SUNAT:</strong> Los servicios adicionales NO están comprendidos en la exoneración del D.L. N.° 919; siempre llevan <strong>18% de IGV</strong> desglosado por separado, incluso cuando el hospedaje tenga 0% de IGV. No contamos con servicio de mascotas.
+              <strong>Nota tributaria SUNAT:</strong> Los servicios adicionales NO están comprendidos en la exoneración del D.L. N.° 919; siempre llevan <strong>10.5% de IGV MYPE Hotelera</strong> (8% IGV + 2.5% IPM) desglosado por separado, incluso cuando el hospedaje tenga 0% de IGV. No contamos con servicio de mascotas.
             </p>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -2315,7 +2315,7 @@ function CheckoutContent() {
                   {pricing.igvExempt ? (
                     <span className="font-semibold text-olive-700">(0% D.L. 919)</span>
                   ) : (
-                    '(18%)'
+                    '(10.5% MYPE)'
                   )}
                 </span>
                 <PriceDisplay
@@ -2333,7 +2333,7 @@ function CheckoutContent() {
                   </div>
                   <div className="flex items-start justify-between">
                     <span className="text-charcoal-700">
-                      IGV Adicionales <span className="font-semibold text-terracotta-700">(18% obligatorio)</span>
+                      IGV Adicionales <span className="font-semibold text-terracotta-700">(10.5% obligatorio)</span>
                     </span>
                     <PriceDisplay amountPen={pricing.addonsIgvPen} align="right" />
                   </div>

@@ -409,7 +409,7 @@ export function evaluateTaxRegime(params: {
         taxExemptionStatus: 'EXCEEDED_60_DAYS',
         daysInPeru: nights,
         voucherType: 'BOLETA',
-        warningMessage: `La estadía de ${nights} noches supera el límite de 60 días calendario establecido por SUNAT (D.L. N.° 919). Se aplica automáticamente el 18% de IGV.`,
+        warningMessage: `La estadía de ${nights} noches supera el límite de 60 días calendario establecido por SUNAT (D.L. N.° 919). Se aplica automáticamente la tasa especial hotelera de 10.5% (8% IGV + 2.5% IPM).`,
       };
     }
   }
@@ -479,7 +479,7 @@ export function evaluateTaxRegime(params: {
     taxExemptionStatus: 'EXCEEDED_60_DAYS',
     daysInPeru: permanenceDays,
     voucherType: 'BOLETA',
-    warningMessage: `Permanencia estimada de ${permanenceDays} días calendario: supera los 60 días permitidos por SUNAT (D.L. N.° 919). Se aplica automáticamente 18% de IGV.`,
+    warningMessage: `Permanencia estimada de ${permanenceDays} días calendario: supera los 60 días permitidos por SUNAT (D.L. N.° 919). Se aplica automáticamente la tasa especial hotelera de 10.5% (8% IGV + 2.5% IPM).`,
   };
 }
 

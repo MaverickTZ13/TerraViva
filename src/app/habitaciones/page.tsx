@@ -300,7 +300,7 @@ function RoomsCatalogContent() {
                     />
                   </div>
                   <div className="mt-1 flex items-baseline justify-between text-xs text-charcoal-700">
-                    <span>IGV ref. (18%)*</span>
+                    <span>IGV MYPE Hotel (10.5%)*</span>
                     <PriceDisplay
                       amountPen={room.pricing.lodgingIgvPen}
                       className="font-medium text-charcoal-800"

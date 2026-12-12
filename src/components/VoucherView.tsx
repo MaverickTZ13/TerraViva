@@ -94,13 +94,13 @@ export function getLegalVoucherTitle(voucherType: string): {
   if (voucherType === 'FACTURA') {
     return {
       title: 'FACTURA ELECTRÓNICA',
-      subtitle: 'Comprobante de Pago Electrónico SUNAT — Operación Gravada con IGV 18%',
+      subtitle: 'Comprobante de Pago Electrónico SUNAT — Tasa Especial MYPE Hotelera 10.5% (8% IGV + 2.5% IPM)',
       series: 'F001',
     };
   }
   return {
     title: 'BOLETA DE VENTA ELECTRÓNICA',
-    subtitle: 'Comprobante de Pago Electrónico SUNAT — Operación Gravada con IGV 18%',
+    subtitle: 'Comprobante de Pago Electrónico SUNAT — Tasa Especial MYPE Hotelera 10.5% (8% IGV + 2.5% IPM)',
     series: 'B001',
   };
 }
@@ -157,7 +157,7 @@ export function VoucherView({ reservation }: { reservation: ReservationVoucherDa
             </p>
             <p className="mt-0.5 text-[11px] text-charcoal-700">
               {isBoletaSimple
-                ? 'Clientes Varios — Monto ≤ S/ 700.00 (R.S. N.° 007-99/SUNAT) • IGV 18%'
+                ? 'Clientes Varios — Monto ≤ S/ 700.00 (R.S. N.° 007-99/SUNAT) • IGV 10.5% MYPE'
                 : legal.subtitle}
             </p>
             <p className="mt-2 font-mono text-base font-extrabold text-terracotta-600">
@@ -186,7 +186,7 @@ export function VoucherView({ reservation }: { reservation: ReservationVoucherDa
             {reservation.notEnteredPeruYet
               ? `Reserva anticipada (${reservation.nights}/60 días). Al hacer Check-in deberá presentar Pasaporte físico y TAM vigente acreditando permanencia ≤ 60 días calendario.`
               : `Permanencia declarada: ${reservation.daysInPeru ?? reservation.nights}/60 días (TAM ${reservation.tamCode ?? 'por verificar'}). Sujeto a validación física en Recepción.`}
-            {' '}Los servicios adicionales siempre llevan 18% de IGV.
+            {' '}Los servicios adicionales siempre llevan 10.5% de IGV MYPE Hotelera (8% IGV + 2.5% IPM).
           </div>
         </div>
       )}
@@ -195,7 +195,7 @@ export function VoucherView({ reservation }: { reservation: ReservationVoucherDa
         <div className="flex items-start gap-2.5 border-b border-red-200 bg-red-50 px-6 py-3 text-xs text-red-900">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
           <div>
-            <strong>Reserva Re-liquidada con IGV 18%:</strong>{' '}
+            <strong>Reserva Re-liquidada con IGV 10.5% (MYPE Hotelera):</strong>{' '}
             {reservation.reliquidationNote ||
               'No acreditó TAM vigente o excedió los 60 días de permanencia en el Perú (D.L. N.° 919).'}
           </div>
@@ -374,7 +374,7 @@ export function VoucherView({ reservation }: { reservation: ReservationVoucherDa
                     IGV Hospedaje{' '}
                     {reservation.igvExempt
                       ? '(0% — Exportación de Servicios D.L. N.° 919)'
-                      : '(18%)'}
+                      : '(10.5% MYPE — 8% IGV + 2.5% IPM)'}
                   </td>
                   <td className="px-4 py-2 text-right">
                     <PriceDisplay
@@ -425,7 +425,7 @@ export function VoucherView({ reservation }: { reservation: ReservationVoucherDa
                 {reservation.addonsSubtotalPen > 0 && (
                   <tr>
                     <td className="px-4 py-2 text-charcoal-700">
-                      IGV Servicios Adicionales (18% obligatorio — No exonerado por D.L. N.° 919)
+                      IGV Servicios Adicionales (10.5% MYPE obligatorio — No exonerado por D.L. N.° 919)
                     </td>
                     <td className="px-4 py-2 text-right">
                       <PriceDisplay

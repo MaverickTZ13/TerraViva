@@ -286,8 +286,8 @@ export async function GET() {
           res.taxStatus === 'FOREIGN_TOURIST'
             ? res.igvExempt
               ? 'Turista Extranjero (D.L. 919 - IGV 0%)'
-              : 'Turista Extranjero (IGV 18%)'
-            : `Residente (${res.voucherType} - IGV 18%)`,
+              : 'Turista Extranjero (IGV 10.5% MYPE)'
+            : `Residente (${res.voucherType} - IGV 10.5% MYPE)`,
         idVerifiedAllAdults: res.idVerifiedAllAdults,
         tamCode: res.tamCode,
       }))
