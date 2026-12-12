@@ -161,7 +161,7 @@ export function Navbar() {
               onClick={() => setMenuOpen(false)}
               className={navLinkClass('/libro-reclamaciones')}
             >
-              Libro de Reclamaciones (Físico)
+              Libro de Reclamaciones Virtual
             </Link>
           </div>
         </div>

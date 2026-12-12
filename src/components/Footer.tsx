@@ -102,7 +102,7 @@ export function Footer() {
                 Libro de Reclamaciones
               </span>
               <span className="block text-[11px] text-sand-300">
-                Físico en Recepción (Trujillo) • 24/7 • Plazo máx. 15 días hábiles
+                Virtual • Respuesta máx. 15 días hábiles (Ley N.° 31435)
               </span>
             </div>
           </Link>

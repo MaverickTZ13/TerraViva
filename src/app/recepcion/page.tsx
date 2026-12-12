@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   Banknote,
   BedDouble,
+  BookOpenCheck,
   Building2,
   CheckCircle2,
   ClipboardList,
@@ -152,6 +153,25 @@ interface GuestRegistryRow {
   tamCode: string | null;
 }
 
+interface ComplaintItem {
+  id: string;
+  code: string;
+  type: 'RECLAMO' | 'QUEJA';
+  locationName: string;
+  reservationCode: string | null;
+  fullName: string;
+  docType: string;
+  docNumber: string;
+  email: string;
+  phone: string;
+  detail: string;
+  request: string;
+  status: 'PENDIENTE' | 'EN_PROCESO' | 'ATENDIDO';
+  responseNote: string | null;
+  filedDate: string;
+  deadlineDate: string;
+}
+
 interface DashboardData {
   todayLima: string;
   limaNow?: LimaNowParts;
@@ -172,15 +192,17 @@ interface DashboardData {
     totalActiveRevenuePen: number;
     totalCollectedPen?: number;
     totalPendingPen?: number;
+    openComplaintsCount: number;
   };
   branchBalances?: BranchBalanceItem[];
   locations: LocationItem[];
   rooms: RoomItem[];
   reservations: ReservationItem[];
   guestRegistry: GuestRegistryRow[];
+  complaints: ComplaintItem[];
 }
 
-type ActiveTab = 'RESERVATIONS' | 'ROOMS' | 'MINCETUR';
+type ActiveTab = 'RESERVATIONS' | 'ROOMS' | 'MINCETUR' | 'COMPLAINTS';
 
 interface CheckInFormState {
   idVerifiedAllAdults: boolean;
@@ -212,6 +234,7 @@ export default function ReceptionPage() {
 
   // Estado local de checkboxes + TAM por reserva para desbloquear Check-in
   const [checkInForms, setCheckInForms] = useState<Record<string, CheckInFormState>>({});
+  const [complaintNotes, setComplaintNotes] = useState<Record<string, string>>({});
 
   const loadDashboard = useCallback(async () => {
     setLoadingDash(true);
@@ -241,6 +264,16 @@ export default function ReceptionPage() {
               peruEntryDate: r.peruEntryDate || data.todayLima,
               tamCode: r.tamCode || '',
             };
+          }
+        }
+        return next;
+      });
+
+      setComplaintNotes((prev) => {
+        const next = { ...prev };
+        for (const c of data.complaints) {
+          if (next[c.id] === undefined) {
+            next[c.id] = c.responseNote || '';
           }
         }
         return next;
@@ -373,6 +406,36 @@ export default function ReceptionPage() {
     }
   };
 
+  const handleUpdateComplaint = async (
+    complaintId: string,
+    status: ComplaintItem['status']
+  ) => {
+    setBusyId(complaintId);
+    setToast(null);
+    try {
+      const res = await fetch(`/api/reception/complaints/${complaintId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status,
+          responseNote: complaintNotes[complaintId] ?? '',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setToast({ type: 'err', text: data.error || 'No se pudo actualizar.' });
+      } else {
+        setToast({
+          type: 'ok',
+          text: `Hoja ${data.complaint.code} actualizada a ${data.complaint.status}.`,
+        });
+        await loadDashboard();
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const isAdmin = dashboard?.scope?.isAdmin ?? staffUser?.role === 'ADMIN';
 
   const selectedBranchBalance = useMemo(() => {
@@ -388,6 +451,14 @@ export default function ReceptionPage() {
     const locObj = dashboard.locations.find((l) => l.slug === locationFilter);
     if (!locObj) return dashboard.guestRegistry;
     return dashboard.guestRegistry.filter((g) => g.locationName === locObj.name);
+  }, [dashboard, isAdmin, locationFilter]);
+
+  const filteredComplaints = useMemo(() => {
+    if (!dashboard) return [];
+    if (!isAdmin || locationFilter === 'ALL') return dashboard.complaints;
+    const locObj = dashboard.locations.find((l) => l.slug === locationFilter);
+    if (!locObj) return dashboard.complaints;
+    return dashboard.complaints.filter((c) => c.locationName === locObj.name);
   }, [dashboard, isAdmin, locationFilter]);
 
   const filteredReservations = useMemo(() => {
@@ -710,7 +781,7 @@ export default function ReceptionPage() {
 
                       <div className="mt-4 flex items-center justify-between border-t border-sand-100 pt-3">
                         <span className="text-[11px] text-charcoal-700">
-                          Libro de Reclamaciones: <strong>Físico en local</strong>
+                          Reclamos abiertos: <strong>{branch.openComplaintsCount}</strong>
                         </span>
                         <button
                           type="button"
@@ -739,7 +810,7 @@ export default function ReceptionPage() {
                     Consolidado Cadena Tierra Viva (Suma de las 4 sedes)
                   </span>
                   <p className="text-xs text-sand-300">
-                    {dashboard.metrics.occupiedRooms}/{dashboard.metrics.totalRooms} habitaciones ocupadas ({dashboard.metrics.occupancyRate}%) • {dashboard.metrics.arrivalsTodayCount} llegada(s) hoy
+                    {dashboard.metrics.occupiedRooms}/{dashboard.metrics.totalRooms} habitaciones ocupadas ({dashboard.metrics.occupancyRate}%) • {dashboard.metrics.arrivalsTodayCount} llegada(s) hoy • {dashboard.metrics.openComplaintsCount} reclamo(s) abiertos
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-6 text-right">
@@ -789,6 +860,7 @@ export default function ReceptionPage() {
             const billed = b ? b.totalBilledPen : dashboard.metrics.totalActiveRevenuePen;
             const collected = b ? b.totalCollectedPen : (dashboard.metrics.totalCollectedPen ?? 0);
             const pending = b ? b.totalPendingPen : (dashboard.metrics.totalPendingPen ?? 0);
+            const openComp = b ? b.openComplaintsCount : dashboard.metrics.openComplaintsCount;
 
             return (
               <section className="no-print mt-6 space-y-4">
@@ -801,7 +873,7 @@ export default function ReceptionPage() {
                   </span>
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-3">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-sm">
                     <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-charcoal-700">
                       <span>Ocupación Sede</span>
@@ -841,6 +913,19 @@ export default function ReceptionPage() {
                     </div>
                     <p className="mt-1 text-[11px] text-charcoal-700">
                       Estancias activas hoy en {scopeTitle}
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-sand-200 bg-white p-5 shadow-sm">
+                    <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-charcoal-700">
+                      <span>Reclamaciones Sede</span>
+                      <BookOpenCheck className="h-4 w-4 text-amber-600" />
+                    </div>
+                    <p className="mt-2 font-serif text-3xl font-bold text-charcoal-900">
+                      {openComp}
+                    </p>
+                    <p className="mt-1 text-xs text-charcoal-700">
+                      Pendientes/en proceso (máx. 15 días hábiles)
                     </p>
                   </div>
                 </div>
@@ -924,6 +1009,19 @@ export default function ReceptionPage() {
             >
               <FileText className="h-4 w-4" />
               Registro de Huéspedes (MINCETUR) ({filteredGuestRegistry.length})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('COMPLAINTS')}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+                activeTab === 'COMPLAINTS'
+                  ? 'bg-charcoal-900 text-white'
+                  : 'border border-sand-300 bg-white text-charcoal-700 hover:bg-sand-100'
+              }`}
+            >
+              <BookOpenCheck className="h-4 w-4" />
+              Libro de Reclamaciones ({filteredComplaints.length})
             </button>
           </div>
 
@@ -1607,6 +1705,133 @@ export default function ReceptionPage() {
                   </tbody>
                 </table>
               </div>
+            </div>
+          )}
+
+          {/* ================= TAB 4: LIBRO DE RECLAMACIONES ================= */}
+          {activeTab === 'COMPLAINTS' && (
+            <div className="mt-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-serif text-2xl font-bold text-charcoal-900">
+                    Libro de Reclamaciones — Gestión INDECOPI
+                  </h2>
+                  <p className="text-xs text-charcoal-700">
+                    Plazo máximo legal de atención: 15 días hábiles improrrogables (Ley N.° 31435).
+                  </p>
+                </div>
+                <Link
+                  href="/libro-reclamaciones"
+                  className="rounded-xl border border-sand-300 bg-white px-3.5 py-2 text-xs font-semibold text-charcoal-900 hover:bg-sand-100"
+                >
+                  Abrir formulario público →
+                </Link>
+              </div>
+
+              {filteredComplaints.length === 0 ? (
+                <div className="rounded-2xl border border-sand-200 bg-white p-8 text-center text-sm text-charcoal-700">
+                  No existen reclamos ni quejas registrados en esta sede.
+                </div>
+              ) : (
+                filteredComplaints.map((c) => (
+                <div
+                  key={c.id}
+                  className="rounded-2xl border border-sand-200 bg-white p-5 shadow-sm"
+                >
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-lg bg-charcoal-900 px-2.5 py-0.5 font-mono text-xs font-bold text-white">
+                          {c.code}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                            c.type === 'RECLAMO'
+                              ? 'bg-terracotta-50 text-terracotta-700'
+                              : 'bg-sand-200 text-charcoal-900'
+                          }`}
+                        >
+                          {c.type}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                            c.status === 'ATENDIDO'
+                              ? 'bg-olive-50 text-olive-700'
+                              : c.status === 'EN_PROCESO'
+                                ? 'bg-amber-50 text-amber-800'
+                                : 'bg-red-50 text-red-700'
+                          }`}
+                        >
+                          {c.status}
+                        </span>
+                      </div>
+
+                      <h3 className="mt-2 font-semibold text-charcoal-900">
+                        {c.fullName}{' '}
+                        <span className="text-xs font-normal text-charcoal-700">
+                          ({c.docType} {c.docNumber} • {c.email} • {c.phone})
+                        </span>
+                      </h3>
+                      <p className="text-xs text-charcoal-700">
+                        Sede: <strong>{c.locationName}</strong>
+                        {c.reservationCode ? ` • Reserva: ${c.reservationCode}` : ''}
+                      </p>
+                    </div>
+
+                    <div className="text-xs text-charcoal-700 sm:text-right">
+                      <p>
+                        Registro: <strong>{formatDatePE(c.filedDate)}</strong>
+                      </p>
+                      <p className="font-semibold text-terracotta-700">
+                        Vence (15 días háb.): {formatDatePE(c.deadlineDate)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 grid gap-3 rounded-xl bg-sand-50 p-3.5 text-xs sm:grid-cols-2">
+                    <div>
+                      <strong className="uppercase text-charcoal-700">Detalle:</strong>
+                      <p className="mt-1 text-charcoal-900">{c.detail}</p>
+                    </div>
+                    <div>
+                      <strong className="uppercase text-charcoal-700">Pedido:</strong>
+                      <p className="mt-1 text-charcoal-900">{c.request}</p>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <input
+                      type="text"
+                      value={complaintNotes[c.id] ?? ''}
+                      onChange={(e) =>
+                        setComplaintNotes((prev) => ({
+                          ...prev,
+                          [c.id]: e.target.value,
+                        }))
+                      }
+                      placeholder="Nota interna / respuesta al consumidor..."
+                      className="flex-1 rounded-lg border border-sand-300 bg-white px-3 py-1.5 text-xs"
+                    />
+                    <div className="flex gap-1.5">
+                      {(['PENDIENTE', 'EN_PROCESO', 'ATENDIDO'] as const).map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          disabled={busyId === c.id}
+                          onClick={() => handleUpdateComplaint(c.id, st)}
+                          className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
+                            c.status === st
+                              ? 'bg-charcoal-900 text-white'
+                              : 'border border-sand-300 bg-sand-50 text-charcoal-800 hover:bg-sand-100'
+                          }`}
+                        >
+                          {st.replace('_', ' ')}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )))}
             </div>
           )}
         </>
