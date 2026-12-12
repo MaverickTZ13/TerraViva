@@ -13,8 +13,6 @@ import {
   ClipboardList,
   Clock,
   Crown,
-  Download,
-  FileSpreadsheet,
   FileText,
   Loader2,
   Lock,
@@ -26,7 +24,6 @@ import {
   Users,
 } from 'lucide-react';
 import { PriceDisplay } from '@/components/PriceDisplay';
-import { InteractiveExcelModal } from '@/components/InteractiveExcelModal';
 import {
   calculateAgeExact,
   daysBetween,
@@ -233,7 +230,6 @@ export default function ReceptionPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [showExcelModal, setShowExcelModal] = useState(false);
   const [limaNow, setLimaNow] = useState<LimaNowParts>(() => getLimaNowParts());
 
   // Estado local de checkboxes + TAM por reserva para desbloquear Check-in
@@ -642,15 +638,6 @@ export default function ReceptionPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowExcelModal(true)}
-            disabled={!dashboard}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-olive-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-olive-700 disabled:opacity-50"
-          >
-            <FileSpreadsheet className="h-3.5 w-3.5" />
-            Exportar Excel (.xlsx)
-          </button>
           <button
             type="button"
             onClick={loadDashboard}
@@ -1653,14 +1640,6 @@ export default function ReceptionPage() {
                 <div className="no-print flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => setShowExcelModal(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-olive-600 px-4 py-2 text-xs font-bold text-white hover:bg-olive-700"
-                  >
-                    <Download className="h-4 w-4" />
-                    Exportar Excel Interactivo (.xlsx / CSV)
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => window.print()}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-charcoal-900 px-4 py-2 text-xs font-bold text-white hover:bg-charcoal-800"
                   >
@@ -1855,18 +1834,6 @@ export default function ReceptionPage() {
               )))}
             </div>
           )}
-          {/* MODAL INTERACTIVO DE EXPORTACIÓN EXCEL (.xlsx) */}
-          <InteractiveExcelModal
-            open={showExcelModal}
-            onClose={() => setShowExcelModal(false)}
-            todayLima={dashboard.todayLima}
-            scopeTitle={dashboard.scope?.locationName || 'Tierra Viva Trujillo'}
-            staffName={staffUser.name}
-            rooms={filteredRooms}
-            reservations={filteredReservations}
-            guestRegistry={filteredGuestRegistry}
-            complaints={filteredComplaints}
-          />
         </>
       )}
     </div>
